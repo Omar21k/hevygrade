@@ -1,6 +1,7 @@
 "use client";
 
-import { Button, DemoBadge, StatusLabel, Wordmark } from "@/components/ui";
+import { FullSplitScore } from "./ReportDialogs";
+import { Button, DemoBadge, TestPeriodBadge, StatusLabel, Wordmark } from "@/components/ui";
 import { useReport } from "@/report/ReportContext";
 import { markRevealSeen } from "@/report/state";
 import {
@@ -103,6 +104,12 @@ function MetricStage({
           </div>
           {story.parts ? <ScoreParts parts={story.parts} /> : null}
           <p className="mt-6 max-w-[520px] text-[17px] leading-[28px] text-ink">{story.takeaway}</p>
+          {story.fullSplit ? (
+            <p className="mt-4 max-w-[520px] text-ink-2">
+              That&apos;s from what you logged. Your full saved split would score{" "}
+              <FullSplitScore score={story.fullSplit.score} />.
+            </p>
+          ) : null}
           {story.opportunity ? (
             <div className="mt-6 w-full rounded-card bg-surface px-5 py-4 text-left">
               <p className="hg-eyebrow">Main opportunity</p>
@@ -215,6 +222,7 @@ export function ScoreReveal() {
           <div className="flex items-center gap-3">
             <Wordmark />
             {hevy.demo ? <DemoBadge /> : null}
+            {hevy.testPeriod ? <TestPeriodBadge period={hevy.testPeriod} /> : null}
           </div>
           <Link
             href="/report"

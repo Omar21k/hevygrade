@@ -11,6 +11,7 @@ export {
   getExercise,
   registerExercises,
   resetRuntimeCatalog,
+  catalogEntries,
 } from "./catalog";
 export {
   REGION_IDS,
@@ -23,7 +24,18 @@ export {
   regionVerb,
   targetsFor,
 } from "./regions";
-export { applyChanges, buildPlan, balanceScore, resumeSuggestions, snapshot } from "./suggest";
+export {
+  applyChanges,
+  balanceScore,
+  buildPlan,
+  describeChange,
+  MAX_METRIC_DROP,
+  needsCut,
+  orderSuggestions,
+  resumeSuggestions,
+  snapshot,
+} from "./suggest";
+export { recoveryConflicts, savedSplitRecovery } from "./score";
 export type {
   ExerciseSlot,
   Plan,

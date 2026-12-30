@@ -27,6 +27,8 @@ import {
   type SuggestionKind,
   perWeekOf,
   resumeSuggestions,
+  savedSplitRecovery,
+  orderSuggestions,
   describeTrend,
   exerciseTrend,
   COVERAGE_WEIGHTS,
@@ -34,6 +36,8 @@ import {
   type ExerciseTrend,
   ACTIVE_ROUTINE_WEEKS,
 } from "@/scoring";
+import { buildBrief, type Brief } from "@/coach/brief";
+import { checkReview, uncutRegions, type AcceptedMove, type PlanReview } from "@/coach/review";
 import type { PhysiqueResult } from "./state";
 import { physiqueBalance, type PhysiqueBalance } from "@/physique/balance";
 import type { PhysiqueView, RegionDevelopment } from "@/physique/types";
@@ -465,7 +469,7 @@ export function orderRecommendations(recommendations: Recommendation[], regions:
 /** "Why this helps" built from the same combined read the regions page shows. */
 export function explainRecommendation(rec: Recommendation, regions: RegionView[]): string {
   const row = rec.region ? regions.find((item) => item.id === rec.region) : undefined;
-  if (!row || !needsAttention(row)) return rec.why;
+  if (rec.forRecovery || !row || !needsAttention(row)) return rec.why;
   const first = rec.rows[0];
   const plural = regionVerb(row.id) === "are";
   switch (rec.kind) {
@@ -494,6 +498,8 @@ export type ComparisonRow = {
   suggested?: ExerciseSlot;
   /** A routine to get back to rather than an exercise change. */
   resume?: Suggestion["resume"];
+  /** A new order for the same exercises. */
+  order?: Suggestion["order"];
 };
 
 export type RecommendationKind = SuggestionKind;
@@ -511,6 +517,10 @@ export type Recommendation = {
   changes: PlannedChange[];
   /** Engine-estimated change if this recommendation alone were applied. */
   impact: ScoreDelta;
+  /** Eases recovery, so it's shown whatever the photos focus on. */
+  forRecovery?: boolean;
+  /** Set once Claude has reviewed the plan; "rules" is a must-keep it left out. */
+  origin?: AcceptedMove["origin"] | "rules";
   /** The numbers behind it: photos, logs, trend, what changes, and how to tell it worked. */
   evidence: Evidence[];
 };
@@ -546,6 +556,8 @@ function headlineFor(steps: Suggestion[], grade: Grade): string {
       return `${name}: trim ${first.current?.name ?? "volume"}`;
     case "move":
       return `${name}: stop training ${regionVerb(region ?? "lats") === "are" ? "them" : "it"} hard on back-to-back days`;
+    case "reorder":
+      return `${name}: ${first.title.startsWith("Start ") ? "go first" : "go earlier"} on ${first.dayTitle}`;
     case "resume":
       return `${name}: get back to ${first.dayTitle}`;
   }
@@ -577,36 +589,38 @@ function suggestedExerciseOf(change: PlannedChange): string | undefined {
 }
 
 function actionFor(steps: Suggestion[]): string {
-  if (steps.length === 1 || steps[0].kind === "resume") return steps.map((step) => step.title).join(". ");
   const first = steps[0];
-  const sameExercise = steps.every((step) => step.suggested?.name === first.suggested?.name);
+  const same = steps.length > 1 && steps.every((step) => step.kind === first.kind);
+  const sameSets = steps.every((step) => setsAdded(step) === setsAdded(first));
   const days = listDays(steps.map((step) => step.dayTitle));
-  if (first.kind === "add" && sameExercise) {
+  if (same && sameSets && first.kind === "add" && steps.every((step) => step.suggested?.name === first.suggested?.name)) {
     return `Add ${first.suggested?.name} (${first.suggested?.sets} sets) to ${days}`;
   }
-  if (first.kind === "add_sets") {
-    return `Add 2 sets each to ${steps.map((step) => `${step.current?.name} (${step.dayTitle})`).join(" and ")}`;
+  if (same && sameSets && first.kind === "add_sets") {
+    return `Add ${countSets(setsAdded(first))} each to ${steps.map((step) => `${step.current?.name} (${step.dayTitle})`).join(" and ")}`;
   }
   return steps.map((step) => step.title).join(". ");
 }
 
+function countSets(sets: number): string {
+  return `${sets} set${sets === 1 ? "" : "s"}`;
+}
+
+/** Working sets a step adds to its day; negative when it removes some. */
+function setsAdded(step: Suggestion): number {
+  if (step.kind === "move" || step.kind === "reorder" || step.kind === "resume") return 0;
+  return (step.suggested?.sets ?? 0) - (step.current?.sets ?? 0);
+}
+
 function sessionImpactFor(steps: Suggestion[]): string {
-  const days = listDays(steps.map((step) => step.dayTitle));
-  const each = steps.length > 1 ? " each" : "";
-  switch (steps[0].kind) {
-    case "add":
-      return `+${steps[0].suggested?.sets ?? 3} sets${each} on ${days}`;
-    case "add_sets":
-      return `+2 sets${each} on ${days}`;
-    case "swap":
-      return "Same sets, same session length";
-    case "cut_sets":
-      return `−1 set${each} on ${days}`;
-    case "move":
-      return "Same sets, different day";
-    case "resume":
-      return `+${steps.length} session${steps.length > 1 ? "s" : ""} a week`;
-  }
+  if (steps[0].kind === "resume") return `+${steps.length} session${steps.length > 1 ? "s" : ""} a week`;
+  if (steps.every((step) => step.kind === "reorder")) return "Same sets and time, new order";
+  if (steps.every((step) => step.kind === "move")) return "Same sets, different day";
+  const perDay = new Map<string, number>();
+  for (const step of steps) perDay.set(step.dayTitle, (perDay.get(step.dayTitle) ?? 0) + setsAdded(step));
+  const changed = [...perDay].filter(([, sets]) => sets !== 0);
+  if (changed.length === 0) return "Same sets, same session length";
+  return changed.map(([day, sets]) => `${sets > 0 ? "+" : "−"}${countSets(Math.abs(sets))} on ${day}`).join(", ");
 }
 
 function tradeOffFor(steps: Suggestion[]): string {
@@ -622,12 +636,18 @@ function tradeOffFor(steps: Suggestion[]): string {
       const from = change ? tryGetExercise(change.fromId) : undefined;
       const fromRegion = from?.stimulus.find((stim) => stim.role === "primary")?.region;
       const fromName = first.current?.name ?? "the current exercise";
+      const to = change ? tryGetExercise(change.toId) : undefined;
+      if (to?.stimulus.find((stim) => stim.role === "primary")?.region === fromRegion) {
+        return `You give up some loading on ${fromName}. Keep it if it's a strength goal, and put a rest day after it instead.`;
+      }
       return `Less direct ${lowerLabel(fromRegion)} work from ${fromName}. Keep ${fromName} if it's a strength goal.`;
     }
     case "cut_sets":
       return `Slightly less ${lowerLabel(first.region)} stimulus, traded for recovery elsewhere.`;
     case "move":
       return `${first.current?.name ?? "The exercise"} moves to ${first.toDayTitle ?? "another day"}; check that it fits that session.`;
+    case "reorder":
+      return `${first.order?.from[0] ?? "The current first exercise"} gets slightly more tired sets than before.`;
     case "resume":
       return `One more session a week. If that doesn't fit, adding sets on days you already train covers part of it.`;
   }
@@ -653,6 +673,33 @@ export function projectChanges(input: ScoringInput, changes: PlannedChange[]): S
   return snapshot(gradeSplit({ ...input, split: applyChanges(input.split, changes) }));
 }
 
+function recommendationFrom(id: string, steps: Suggestion[], grade: Grade, scoring: ScoringInput): Recommendation {
+  const history = scoring.history ?? [];
+  const changes = steps.map((step) => step.change);
+  return {
+    id,
+    kind: steps[0].kind,
+    region: steps[0].region,
+    forRecovery: steps.some((step) => step.forRecovery) || undefined,
+    headline: headlineFor(steps, grade),
+    action: actionFor(steps),
+    sessionImpact: sessionImpactFor(steps),
+    why: steps[0].reason,
+    tradeOff: tradeOffFor(steps),
+    rows: steps.map((step) => ({
+      dayTitle: step.dayTitle,
+      toDayTitle: step.toDayTitle,
+      current: withReps(step.current, currentExerciseOf(step.change), history),
+      suggested: withReps(step.suggested, suggestedExerciseOf(step.change), history),
+      resume: step.resume,
+      order: step.order,
+    })),
+    changes,
+    impact: deltaBetween(snapshot(grade), projectChanges(scoring, changes)),
+    evidence: [],
+  };
+}
+
 /**
  * Groups the planner's steps into distinct recommendations (two "add incline
  * press" steps on different days become one), each with an engine-estimated
@@ -664,36 +711,12 @@ export function buildRecommendations(input: {
   scoring: ScoringInput;
 }): Recommendation[] {
   const { plan, grade, scoring } = input;
-  const history = scoring.history ?? [];
   const groups = new Map<string, Suggestion[]>();
   for (const step of plan.steps) {
     const key = `${step.kind}:${step.region ?? "none"}`;
     groups.set(key, [...(groups.get(key) ?? []), step]);
   }
-  const base = snapshot(grade);
-  return [...groups.entries()].map(([id, steps]) => {
-    const changes = steps.map((step) => step.change);
-    return {
-      id,
-      kind: steps[0].kind,
-      region: steps[0].region,
-      headline: headlineFor(steps, grade),
-      action: actionFor(steps),
-      sessionImpact: sessionImpactFor(steps),
-      why: steps[0].reason,
-      tradeOff: tradeOffFor(steps),
-      rows: steps.map((step) => ({
-        dayTitle: step.dayTitle,
-        toDayTitle: step.toDayTitle,
-        current: withReps(step.current, currentExerciseOf(step.change), history),
-        suggested: withReps(step.suggested, suggestedExerciseOf(step.change), history),
-        resume: step.resume,
-      })),
-      changes,
-      impact: deltaBetween(base, projectChanges(scoring, changes)),
-      evidence: [],
-    };
-  });
+  return [...groups.entries()].map(([id, steps]) => recommendationFrom(id, steps, grade, scoring));
 }
 
 export function impactLabel(impact: ScoreDelta): string {
@@ -701,6 +724,11 @@ export function impactLabel(impact: ScoreDelta): string {
     (metric) => `${METRIC_LABEL[metric].toLowerCase()} ${impact[metric] > 0 ? "+" : "−"}${Math.abs(impact[metric]).toFixed(1)}`,
   );
   return parts.length > 0 ? `Estimated ${parts.join(" · ")}` : "Small estimated effect";
+}
+
+/** Order changes how fresh a muscle is, which the scores don't measure, so say that instead of "no effect". */
+export function effectLabel(rec: Recommendation): string {
+  return rec.kind === "reorder" ? "Fresher sets; scores don't count order" : impactLabel(rec.impact);
 }
 
 // ---------------------------------------------------------------------------
@@ -716,6 +744,8 @@ export type MetricStory = {
   projected: boolean;
   /** What the score is made of, when it blends inputs (coverage: photos 60%, training 40%). */
   parts?: { label: string; score: number; weight: number; note: string }[];
+  /** Recovery only: the same score if you did every saved routine each week. */
+  fullSplit?: { score: number; summary: string; reasons: { title: string; detail: string }[] };
 };
 
 function joinNames(names: string[]): string {
@@ -813,6 +843,30 @@ function bestRecommendationFor(metric: Metric, recommendations: Recommendation[]
     .sort((a, b) => b.impact[metric] - a.impact[metric])[0];
 }
 
+function fullSplitStory(
+  saved: NonNullable<ReturnType<typeof savedSplitRecovery>>,
+  logged: number,
+): NonNullable<MetricStory["fullSplit"]> {
+  const plan = `All ${saved.days} saved routines, once a week each (${saved.sets} sets).`;
+  const gap = logged - saved.score;
+  const seen = new Set<string>();
+  // One line per muscle: the same one often shows up for its weekly sets and for its spacing.
+  const reasons = saved.findings.filter((finding) => {
+    const key = finding.region ?? finding.id;
+    return !seen.has(key) && seen.add(key);
+  });
+  return {
+    score: saved.score,
+    summary:
+      gap >= 0.5
+        ? `${plan} You recover well from what you do now, but the split as written asks for more.`
+        : gap <= -0.5
+          ? `${plan} What you're logging is harder to recover from than the split as written.`
+          : `${plan} About the same as what you're doing now.`,
+    reasons: reasons.slice(0, 3).map(({ title, detail }) => ({ title, detail })),
+  };
+}
+
 export function metricStories(input: {
   grade: Grade;
   split: Split;
@@ -820,8 +874,11 @@ export function metricStories(input: {
   recommendations: Recommendation[];
   physique: PhysiqueResult | null;
   overrides: LagMap;
+  /** Saved Hevy routines, as written. */
+  routines: Split;
+  lagMap: LagMap;
 }): Record<Metric, MetricStory> {
-  const { grade, split, regions, recommendations, physique, overrides } = input;
+  const { grade, split, regions, recommendations, physique, overrides, routines, lagMap } = input;
   const withPhotos = physique?.status === "graded";
   const fromLogs = split.source === "logged";
   const weeks = Math.round(split.weeks ?? 6);
@@ -927,19 +984,21 @@ export function metricStories(input: {
   // Recovery
   const recoveryFindings = grade.findings.filter((finding) => finding.metric === "recovery");
   const recoveryRec = bestRecommendationFor("recovery", recommendations);
+  const saved = fromLogs ? savedSplitRecovery(routines, split, lagMap) : null;
   const recovery: MetricStory = {
+    fullSplit: saved ? fullSplitStory(saved, grade.recovery.score) : undefined,
     takeaway:
       recoveryFindings.length === 0
         ? "Your schedule spaces out repeated heavy sessions and stays within recoverable weekly volume."
         : `${recoveryFindings[0].title}.`,
     opportunity: recoveryRec?.headline ?? recoveryFindings[0]?.suggestedChange,
     evidence: fromLogs ? `Based on your ${window}` : "Based on your routine schedule and set counts",
-    how: "Starts at 10 and subtracts for muscles past recoverable volume, very long sessions, a high weekly set total, and heavy work on the same muscle on back-to-back days.",
+    how: "Starts at 10 and drops gradually as a muscle climbs from the top of its useful range toward its recovery limit, faster past it. It also drops when a muscle is trained the day after another session tired it, counting indirect work: a barbell row tires your biceps more than a machine row, so arm day the next day costs more. Long sessions, a high weekly total, sudden jumps in volume, and lifts going down on a muscle above its range count too. How much each exercise tires a muscle is an estimate.",
     limitations: [
       "An estimate from training structure, not a measure of fatigue, sleep, or readiness.",
       fromLogs
         ? "Back-to-back days come from the dates you logged, counted when they happen at least every other week."
-        : "Back-to-back days are judged by your routine order in Hevy, since there are no logged dates yet.",
+        : "Back-to-back days are judged by the weekday in your routine names, or their order in Hevy, since there are no logged dates yet.",
     ],
     projected: false,
   };
@@ -950,6 +1009,83 @@ export function metricStories(input: {
 // ---------------------------------------------------------------------------
 // Assembly
 
+export type SavedReview = { key: string; review: PlanReview };
+
+export type ReviewStatus =
+  /** No review yet, or the facts changed since: the rules' plan is showing. */
+  | { state: "rules" }
+  | {
+      state: "reviewed";
+      summary: string;
+      /** The rules' suggestions Claude left out, and why. */
+      dropped: { headline: string; reason: string }[];
+      /** Claude's edits that failed the checks. */
+      rejected: { headline: string; reason: string }[];
+    };
+
+/**
+ * Turns Claude's checked moves into the final list. A muscle that has to be
+ * cut back stays in the plan even when Claude leaves it out.
+ */
+function reviewedRecommendations(input: {
+  review: PlanReview;
+  brief: Brief;
+  rules: Recommendation[];
+  training: ScoringInput;
+  scoring: ScoringInput;
+  grade: Grade;
+}): { recommendations: Recommendation[]; status: ReviewStatus } | null {
+  const { review, brief, rules, training, scoring, grade } = input;
+  const outcome = checkReview(review, brief, training);
+  if (outcome.moves.length === 0) return null;
+
+  const used = new Set<string>();
+  const moves = outcome.moves.map((move): Recommendation => {
+    const base = `${move.steps[0].kind}:${move.region}`;
+    let id = base;
+    for (let copy = 2; used.has(id); copy += 1) id = `${base}:${copy}`;
+    used.add(id);
+    return {
+      ...recommendationFrom(id, move.steps, grade, scoring),
+      headline: move.headline,
+      why: move.why,
+      ...(move.tradeOff ? { tradeOff: move.tradeOff } : {}),
+      origin: move.origin,
+    };
+  });
+
+  const uncut = new Set(uncutRegions(training, outcome));
+  const kept = rules
+    .filter((rec) => rec.kind === "cut_sets" && rec.region && uncut.has(rec.region) && !used.has(rec.id))
+    .map((rec): Recommendation => ({ ...rec, origin: "rules" }));
+  const keptIds = new Set(kept.map((rec) => rec.id));
+  const dropped = review.dropped.flatMap((item) => {
+    const draft = brief.drafts[item.draft];
+    return draft && item.reason && !keptIds.has(draft.id) ? [{ headline: draft.headline, reason: item.reason }] : [];
+  });
+  const droppedIds = new Set(review.dropped.map((item) => brief.drafts[item.draft]?.id));
+  return {
+    recommendations: [
+      ...kept,
+      ...moves,
+      ...rules.filter((rec) => rec.kind === "resume" && !droppedIds.has(rec.id)),
+    ],
+    status: { state: "reviewed", // The page's short ids mean nothing to a reader, on the rare occasion one slips through.
+      summary: review.summary.replace(/\bS\d+\b/g, "one draft"), dropped, rejected: outcome.rejected },
+  };
+}
+
+/** Up to MAX_MOVES, always keeping a place for "do less" and for a better exercise order. */
+function pickMoves(ordered: Recommendation[]): Recommendation[] {
+  const order = ordered.find((rec) => rec.kind === "reorder");
+  const rest = ordered.filter((rec) => rec.kind !== "resume" && rec.kind !== "reorder");
+  const room = MAX_MOVES - (order ? 1 : 0);
+  const picked = rest.slice(0, room);
+  const relief = rest.find((rec) => rec.forRecovery);
+  if (relief && !picked.includes(relief)) picked[picked.length - 1] = relief;
+  return order ? [...picked, order] : picked;
+}
+
 /** Everything the report screens show, derived from one set of inputs. */
 export function buildReport(input: {
   hevy: HevyPayload;
@@ -957,8 +1093,10 @@ export function buildReport(input: {
   lagMap: LagMap;
   physique: PhysiqueResult | null;
   overrides: LagMap;
+  /** Claude's saved review and the one-pager it was written for. */
+  review?: SavedReview | null;
 }) {
-  const { hevy, split, lagMap, physique, overrides } = input;
+  const { hevy, split, lagMap, physique, overrides, review } = input;
   const balance =
     physique?.status === "graded" && physique.assessment ? physiqueBalance(physique.assessment) : null;
   const scoring: ScoringInput = { split, lagMap, history: hevy.history, photoBalance: balance?.score };
@@ -967,9 +1105,9 @@ export function buildReport(input: {
   const grade = gradeSplit(scoring);
   const baseline = gradeSplit({ ...scoring, lagMap: {} });
   const plan = buildPlan(training);
-  // Resume suggestions are scored on their own, not chained into the plan.
+  // Resume and order suggestions stand on their own, not chained into the plan.
   const planned = buildRecommendations({
-    plan: { ...plan, steps: [...plan.steps, ...resumeSuggestions(training)] },
+    plan: { ...plan, steps: [...plan.steps, ...orderSuggestions(training).slice(0, 1), ...resumeSuggestions(training)] },
     grade,
     scoring,
   });
@@ -977,26 +1115,42 @@ export function buildReport(input: {
   const lead = new Set(lackingRegions(regions).map((row) => row.id));
   const scoped =
     photosWereGraded(regions) && lead.size > 0
-      ? planned.filter((rec) => !rec.region || lead.has(rec.region))
-      : planned.filter((rec) => !rec.region || !LOW_AESTHETIC_PRIORITY_REGIONS.includes(rec.region));
+      ? planned.filter((rec) => rec.forRecovery || !rec.region || lead.has(rec.region))
+      : planned.filter((rec) => rec.forRecovery || !rec.region || !LOW_AESTHETIC_PRIORITY_REGIONS.includes(rec.region));
   const ordered = orderRecommendations(
     scoped.map((rec) => ({ ...rec, why: explainRecommendation(rec, regions) })),
     regions,
   );
-  // Three moves at most; a skipped routine is an aside after them.
-  const recommendations = [
-    ...ordered.filter((rec) => rec.kind !== "resume").slice(0, MAX_MOVES),
-    ...ordered.filter((rec) => rec.kind === "resume"),
-  ].map((rec) => ({ ...rec, evidence: evidenceFor(rec, { grade, regions, physique, balance, scoring }) }));
+  // A skipped routine is an aside after the moves.
+  const rules = [...pickMoves(ordered), ...ordered.filter((rec) => rec.kind === "resume")];
+  const brief = buildBrief({
+    split,
+    grade,
+    lagMap,
+    overrides,
+    history: hevy.history,
+    assessment: physique?.status === "graded" ? physique.assessment : undefined,
+    balance,
+    recommendations: rules,
+  });
+  const reviewed =
+    review && review.key === brief.key
+      ? reviewedRecommendations({ review: review.review, brief, rules, training, scoring, grade })
+      : null;
+  const reviewStatus: ReviewStatus = reviewed?.status ?? { state: "rules" };
+  const recommendations = (reviewed?.recommendations ?? rules).map((rec) => ({
+    ...rec,
+    evidence: evidenceFor(rec, { grade, regions, physique, balance, scoring }),
+  }));
   for (const row of regions) {
     row.recommendationIds = recommendations.filter((rec) => rec.region === row.id).map((rec) => rec.id);
   }
-  const stories = metricStories({ grade, split, regions, recommendations, physique, overrides });
+  const stories = metricStories({ grade, split, regions, recommendations, physique, overrides, routines: hevy.split, lagMap });
   const details = reportDetails({ hevy, physique, regions });
-  return { grade, baseline, plan, recommendations, regions, stories, details, scoring, balance };
+  return { grade, baseline, plan, recommendations, regions, stories, details, scoring, balance, brief, reviewStatus };
 }
 
-const MAX_MOVES = 3;
+const MAX_MOVES = 4;
 
 function formatSets(value: number): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(1);
@@ -1043,14 +1197,16 @@ function evidenceFor(
   const breakdown = region ? grade.regions.find((row) => row.region === region) : undefined;
   const weeks = Math.round(scoring.split.weeks ?? 6);
   const span = scoring.split.source === "logged" ? `Last ${weeks} weeks` : "Your routines";
-  const recovery = rec.kind === "cut_sets" || rec.kind === "move";
+  const recovery = rec.forRecovery === true;
+  const reorder = rec.changes.every((change) => change.op === "reorder");
 
   if (region && view) {
     const development = balance?.developments[region];
     const note = physique?.assessment?.developments.find((row) => row.region === region)?.note;
     if (view.goalSource === "you") {
       evidence.push({ label: "Your goal", text: `You set ${view.name.toLowerCase()} as a priority yourself.` });
-    } else if (development !== undefined && balance) {
+    } else if (development !== undefined && balance && view.goalSource === "photos") {
+      // An even read isn't a reason for anything, so it's only shown when the photos set the priority.
       evidence.push({
         label: "Photos",
         text: `${view.name} read ${development.toFixed(1)} out of 5, against your physique's ${balance.average.toFixed(1)} average${note ? `. “${note}”` : "."}`,
@@ -1067,7 +1223,7 @@ function evidenceFor(
     evidence.push({
       label: "Your logs",
       text: recovery
-        ? `${span}: ${formatSets(view.effectiveSets)} effective sets a week, past the ${view.targetMin}–${view.targetMax} range; about ${breakdown.mrv} is what most people recover from. From ${sources}.`
+        ? `${span}: ${formatSets(view.effectiveSets)} effective sets a week. The useful range is ${view.targetMin}–${view.targetMax}, and about ${breakdown.mrv} is what most people recover from. From ${sources}.`
         : `${span}: ${formatSets(view.effectiveSets)} effective sets a week, ${formatSets(view.trainingDays)}× a week. From ${sources}.`,
     });
   }
@@ -1077,7 +1233,7 @@ function evidenceFor(
   const keyName = keyId ? tryGetExercise(keyId)?.name : undefined;
   if (trend && keyName) evidence.push({ label: "Trend", text: describeTrend(keyName, trend) });
 
-  if (region && rec.changes.length > 0) {
+  if (region && rec.changes.length > 0 && !reorder) {
     const after = gradeSplit({ ...scoring, split: applyChanges(scoring.split, rec.changes) }).regions.find(
       (row) => row.region === region,
     );
@@ -1093,7 +1249,9 @@ function evidenceFor(
   const suggestedName = suggestedId ? tryGetExercise(suggestedId)?.name : undefined;
   const suggestedTrend = suggestedId ? exerciseTrend(history, suggestedId) : null;
   let check: string | undefined;
-  if (rec.kind === "resume") {
+  if (reorder && suggestedTrend && suggestedName) {
+    check = `${suggestedName} beats ${suggestedTrend.bestSet} within 3 weeks now that it comes earlier.`;
+  } else if (rec.kind === "resume") {
     check = `Log ${rec.rows[0]?.dayTitle ?? "it"} at least once a week for the next 4 weeks.`;
   } else if (recovery) {
     check =
@@ -1238,7 +1396,7 @@ export function strengthReveal(physique: PhysiqueResult | null): StrengthReveal 
   return { kind: "cards", cards };
 }
 
-export function overviewSubline(regions: RegionView[]): string {
+export function overviewSubline(regions: RegionView[], recommendations: Recommendation[] = []): string {
   const focus = focusRegions(regions, 2);
   if (focus.length === 0) {
     return photosWereGraded(regions)
@@ -1246,6 +1404,15 @@ export function overviewSubline(regions: RegionView[]): string {
       : "Your training is within target across the board. Keep logging to track progression.";
   }
   const names = joinNames(focus.map((row) => row.name.toLowerCase()));
+  const first = recommendations[0];
+  const target = regions.find((row) => row.id === first?.region);
+  // With no priority from photos or a goal, the line follows the first move on the page.
+  if (first && target && focus.every((row) => row.goalSource === "default")) {
+    const muscle = target.name.toLowerCase();
+    return first.forRecovery
+      ? `Your biggest opportunity is easing off your ${muscle}, which ${regionVerb(target.id) === "are" ? "get" : "gets"} more work than you recover from.`
+      : `Your biggest opportunity is your ${muscle}.`;
+  }
   if (focus.every((row) => row.goalSource === "photos")) {
     return `Your photos say what's lacking: ${names}. Your logged training is the context for why.`;
   }

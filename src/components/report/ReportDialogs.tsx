@@ -49,6 +49,17 @@ export function OverallExplanation({ data }: { data: ReportData }) {
   );
 }
 
+export function FullSplitScore({ score }: { score: number }) {
+  return (
+    <span className="whitespace-nowrap">
+      <span className={`font-medium tabular-nums ${scoreTone(score) === "good" ? "text-good" : "text-warn"}`}>
+        {score.toFixed(1)}
+      </span>{" "}
+      <span className="text-ink-3">/ 10</span>
+    </span>
+  );
+}
+
 export function ScoreExplanation({ metric, data }: { metric: Metric; data: ReportData }) {
   const { grade, baseline, stories, physique, overrides, regions } = data;
   const story = stories[metric];
@@ -73,6 +84,7 @@ export function ScoreExplanation({ metric, data }: { metric: Metric; data: Repor
           <StatusLabel tone={scoreTone(score)}>{scoreStatus(score)}</StatusLabel>
         </p>
         {story.projected ? <p className="text-[14px] text-ink-3">Projected, not observed.</p> : null}
+        {story.fullSplit ? <p className="text-[14px] text-ink-3">From what you logged.</p> : null}
       </div>
       <p className="text-ink">{story.takeaway}</p>
       {story.opportunity ? (
@@ -92,6 +104,25 @@ export function ScoreExplanation({ metric, data }: { metric: Metric; data: Repor
               </li>
             ))}
           </ul>
+        </div>
+      ) : null}
+      {story.fullSplit ? (
+        <div className="rounded-control bg-bg/60 px-4 py-3">
+          <h3 className="flex items-baseline justify-between gap-3 font-medium text-ink">
+            Your full saved split
+            <FullSplitScore score={story.fullSplit.score} />
+          </h3>
+          <p className="mt-1 text-[14px] leading-[22px] text-ink-2">{story.fullSplit.summary}</p>
+          {story.fullSplit.reasons.length > 0 ? (
+            <ul className="mt-3 flex flex-col gap-2 text-[14px] leading-[22px]">
+              {story.fullSplit.reasons.map((reason) => (
+                <li key={reason.title}>
+                  <p className="text-ink">{reason.title}</p>
+                  <p className="text-ink-2">{reason.detail}</p>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
       ) : null}
       <div>

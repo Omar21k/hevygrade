@@ -1,18 +1,20 @@
 import { NextResponse } from "next/server";
 import { fetchHevyAccount, HevyApiError } from "@/hevy/client";
-import { loggedExerciseDefs, routinesToSplit, workoutsToHistory, workoutsToSessions } from "@/hevy/map";
+import { loggedExerciseDefs, routinesToSplit, workoutDate, workoutsToHistory, workoutsToSessions } from "@/hevy/map";
+import { steadiestPeriod } from "@/hevy/testPeriod";
 import { recentHistory } from "@/scoring";
 
 export const runtime = "nodejs";
 
-type ImportErrorCode = "missing_key" | "invalid_key" | "no_access" | "rate_limited" | "upstream";
+type ImportErrorCode = "missing_key" | "invalid_key" | "no_access" | "rate_limited" | "upstream" | "no_period";
 
 function failure(code: ImportErrorCode, error: string, status: number, retryAfter?: number) {
   return NextResponse.json({ code, error, ...(retryAfter ? { retryAfter } : {}) }, { status });
 }
 
 export async function POST(request: Request) {
-  const body = (await request.json().catch(() => ({}))) as { apiKey?: string };
+  const body = (await request.json().catch(() => ({}))) as { apiKey?: string; steadiest?: boolean; timeZone?: unknown };
+  const timeZone = typeof body.timeZone === "string" ? body.timeZone : undefined;
   const apiKey = body.apiKey?.trim();
   if (!apiKey) {
     return failure("missing_key", "Paste your Hevy API key.", 400);
@@ -21,15 +23,22 @@ export async function POST(request: Request) {
   try {
     const { user, routines, templates, workouts, workoutsTruncated } = await fetchHevyAccount(apiKey);
     const { split, unmatched, exercises } = routinesToSplit(routines, templates);
-    const fullHistory = workoutsToHistory(workouts);
+    const fullHistory = workoutsToHistory(workouts, timeZone);
+    // Testing: stop the logs at the end of a past stretch, so it's graded as if it just happened.
+    const testPeriod = body.steadiest ? steadiestPeriod(fullHistory) : null;
+    if (body.steadiest && !testPeriod) {
+      return failure("no_period", "There aren't six weeks of older workouts to test with.", 400);
+    }
     // Only the window progression reads; keeps session storage small for long histories.
-    const history = recentHistory(fullHistory);
+    const history = recentHistory(
+      testPeriod ? fullHistory.filter((set) => set.date.slice(0, 10) <= testPeriod.to) : fullHistory,
+    );
     const recentIds = new Set(history.flatMap((set) => (set.workoutId ? [set.workoutId] : [])));
     const recentWorkouts = workouts.filter((workout) => recentIds.has(workout.id));
     const loggedDefs = loggedExerciseDefs(recentWorkouts, templates, exercises);
     const name = user.name ?? user.username ?? "Hevy athlete";
     const dates = workouts
-      .map((workout) => (workout.start_time ?? workout.end_time ?? "").slice(0, 10))
+      .map((workout) => workoutDate(workout, timeZone))
       .filter(Boolean)
       .sort();
 
@@ -43,8 +52,9 @@ export async function POST(request: Request) {
       split,
       exercises: [...exercises, ...loggedDefs],
       history,
-      sessions: workoutsToSessions(recentWorkouts),
+      sessions: workoutsToSessions(recentWorkouts, timeZone),
       unmatched,
+      ...(testPeriod ? { testPeriod } : {}),
       days: split.days.map((day) => ({
         id: day.id,
         title: day.title,

@@ -183,7 +183,7 @@ describe("next moves", () => {
     const { recommendations } = report(photosFlagging(["chest_upper", "lats"]));
     const moves = recommendations.filter((rec) => rec.kind !== "resume");
     expect(moves.length).toBeGreaterThan(0);
-    expect(moves.length).toBeLessThanOrEqual(3);
+    expect(moves.length).toBeLessThanOrEqual(4);
     for (const rec of moves) {
       expect(rec.headline).toMatch(/^[A-Z][^:]+: /);
       const labels = rec.evidence.map((item) => item.label);

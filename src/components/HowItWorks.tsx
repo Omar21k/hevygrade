@@ -18,7 +18,8 @@ export function PhotoHandlingCopy() {
       They are then sent to this app&apos;s server, which forwards them to Anthropic&apos;s Claude API for a visual
       estimate of muscle development, and returns the result. Hevygrade doesn&apos;t save the photos. Only the estimate
       is kept, in this browser tab&apos;s session storage, until you close the tab. Anthropic handles the images under its
-      API data policies.
+      API data policies. With or without photos, a one-page summary of your logged training (routine and exercise names,
+      sets, trends and scores, not your name or Hevy key) also goes to Claude, which reviews the suggested changes.
     </p>
   );
 }
@@ -27,8 +28,8 @@ export function HowItWorksContent() {
   return (
     <div className="flex flex-col gap-5 text-[15px] leading-[24px] text-ink-2">
       <p>
-        Hevygrade reads your Hevy routines and recent workouts and explains three things. Optional photos add context
-        about which muscles to prioritize.
+        Hevygrade reads your logged Hevy workouts and explains three things. Optional photos add context about which
+        muscles to prioritize. Fixed rules do the counting and draft the changes, then Claude reviews that draft for you.
       </p>
       <dl className="flex flex-col gap-4">
         <div>
@@ -45,8 +46,8 @@ export function HowItWorksContent() {
         <div>
           <dt className="font-medium text-ink">Recovery</dt>
           <dd>
-            An estimate of training-load balance from your schedule and set counts. It is not a medical or readiness
-            measurement.
+            An estimate from your weekly sets, which days sit next to each other, and how much each exercise tires each
+            muscle. It is not a medical or readiness measurement.
           </dd>
         </div>
       </dl>

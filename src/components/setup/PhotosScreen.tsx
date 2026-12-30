@@ -26,15 +26,12 @@ export function PhotosScreen() {
     if (ready && !hevy) router.replace("/connect");
   }, [ready, hevy, router]);
 
-  function finish() {
-    resetReportProgress();
-    router.push("/reveal");
-  }
-
   function continueWithout() {
     savePhysique({ status: "skipped", lagMap: {}, findings: [], views: [] });
     saveLagOverrides({});
-    finish();
+    resetReportProgress();
+    // The demo is example data, so its plan comes from the rules alone.
+    router.push(hevy?.demo ? "/reveal" : "/preparing");
   }
 
   function analyze() {
@@ -105,7 +102,7 @@ export function PhotosScreen() {
 
           <details className="mt-4 text-[14px] leading-[22px]">
             <summary className="inline-flex min-h-11 cursor-pointer items-center text-accent hover:text-accent-hover">
-              How photos are used and retained
+              How photos and training data are used
             </summary>
             <PhotoHandlingCopy />
           </details>
@@ -119,7 +116,8 @@ export function PhotosScreen() {
             </Button>
           </div>
           <p className="mt-3 text-[13px] leading-[20px] text-ink-3">
-            {views.length > 0 ? "Continuing sends these photos to Anthropic for analysis." : ""}
+            Continuing sends {views.length > 0 ? "these photos and " : ""}a summary of your logged training (exercises,
+            sets and trends, not your name) to Anthropic, so Claude can review your suggestions.
           </p>
         </>
       )}

@@ -71,21 +71,38 @@ function matchRoutine(session: Session, routines: RoutineDay[]): RoutineDay | un
   return best?.day;
 }
 
-/** The day as actually performed: each exercise at its average working sets per session. */
+/** The day as actually performed: average working sets per session, in the order you usually do them. */
 function averagedExercises(sessions: Session[]): PlannedExercise[] {
   const totals = new Map<string, number>();
+  const positions = new Map<string, number[]>();
   for (const session of sessions) {
+    [...new Set(session.sets.map((set) => set.exerciseId))].forEach((id, index) =>
+      positions.set(id, [...(positions.get(id) ?? []), index]),
+    );
     for (const set of session.sets) {
       // Imports from before logged exercises were registered can hold ids with no stimulus map.
       if (set.type === "warmup" || !tryGetExercise(set.exerciseId)) continue;
       totals.set(set.exerciseId, (totals.get(set.exerciseId) ?? 0) + 1);
     }
   }
-  return [...totals.entries()].flatMap(([exerciseId, total]) => {
-    const average = Math.round(total / sessions.length);
-    if (average <= 0) return [];
-    return [{ exerciseId, sets: Array.from({ length: average }, () => ({ type: "normal" as const })) }];
-  });
+  const place = (id: string) => {
+    const seen = positions.get(id) ?? [0];
+    return seen.reduce((sum, value) => sum + value, 0) / seen.length;
+  };
+  const rows = [...totals.entries()]
+    .sort(([a], [b]) => place(a) - place(b))
+    .map(([exerciseId, total]) => ({ exerciseId, average: total / sessions.length, sets: Math.floor(total / sessions.length) }));
+  // Round the session, not each exercise: otherwise rows you rotate (barbell one week, cable the
+  // next) each round to nothing. The spare sets go to whichever exercises were rounded down most.
+  let spare = Math.round(rows.reduce((sum, row) => sum + row.average, 0)) - rows.reduce((sum, row) => sum + row.sets, 0);
+  for (const row of [...rows].sort((a, b) => b.average - b.sets - (a.average - a.sets))) {
+    if (spare <= 0) break;
+    row.sets += 1;
+    spare -= 1;
+  }
+  return rows.flatMap(({ exerciseId, sets }) =>
+    sets > 0 ? [{ exerciseId, sets: Array.from({ length: sets }, () => ({ type: "normal" as const })) }] : [],
+  );
 }
 
 /**

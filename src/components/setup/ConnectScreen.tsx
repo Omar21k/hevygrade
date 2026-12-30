@@ -1,8 +1,9 @@
 "use client";
 
 import { HowItWorksContent, KeyHandlingCopy } from "@/components/HowItWorks";
-import { Button, Dialog, Spinner } from "@/components/ui";
+import { Button, Dialog, Spinner, TestPeriodBadge } from "@/components/ui";
 import { saveHevySession, type HevyPayload } from "@/hevy/session";
+import type { TestPeriod } from "@/hevy/testPeriod";
 import { clearPhysique, resetReportProgress, saveLagOverrides, savePhysique } from "@/report/state";
 import { fixtures } from "@/scoring";
 import { useRouter } from "next/navigation";
@@ -19,7 +20,7 @@ type Phase =
   | { kind: "idle" }
   | { kind: "importing" }
   | { kind: "error"; message: string; field: boolean }
-  | { kind: "connected"; workouts: number; routines: number };
+  | { kind: "connected"; testPeriod?: TestPeriod; workouts: number; routines: number };
 
 function failureMessage(status: number, body: ImportFailure): { message: string; field: boolean } {
   switch (body.code) {
@@ -59,6 +60,7 @@ export function ConnectScreen() {
   const router = useRouter();
   const [apiKey, setApiKey] = useState("");
   const [reveal, setReveal] = useState(false);
+  const [steadiest, setSteadiest] = useState(false);
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [howOpen, setHowOpen] = useState(false);
   const continueRef = useRef<HTMLButtonElement>(null);
@@ -79,7 +81,11 @@ export function ConnectScreen() {
       response = await fetch("/api/hevy/import", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ apiKey: apiKey.trim() }),
+        body: JSON.stringify({
+          apiKey: apiKey.trim(),
+          steadiest,
+          timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        }),
       });
     } catch {
       setPhase({ kind: "error", message: "Couldn't reach Hevygrade. Check your connection and try again.", field: false });
@@ -103,7 +109,7 @@ export function ConnectScreen() {
     clearPhysique();
     resetReportProgress();
     setApiKey("");
-    setPhase({ kind: "connected", workouts: body.workoutCount, routines: body.days.length });
+    setPhase({ kind: "connected", testPeriod: body.testPeriod, workouts: body.workoutCount, routines: body.days.length });
   }
 
   function openDemo() {
@@ -151,6 +157,12 @@ export function ConnectScreen() {
               ? " No logged workouts yet, so growth will be projected from your routines."
               : ""}
           </p>
+          {phase.testPeriod ? (
+            <p className="mt-3 flex flex-wrap items-center gap-2 text-[14px] leading-[22px] text-ink-2">
+              <TestPeriodBadge period={phase.testPeriod} />
+              Workouts each week: {phase.testPeriod.perWeek.join(", ")}
+            </p>
+          ) : null}
           <Button ref={continueRef} className="mt-5 w-full sm:w-auto" onClick={() => router.push("/photos")}>
             Continue to photos <span aria-hidden>→</span>
           </Button>
@@ -212,6 +224,19 @@ export function ConnectScreen() {
               to create a key, then paste it here.
             </p>
           </details>
+
+          {process.env.NODE_ENV === "development" ? (
+            <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-3 text-[14px] leading-[22px] text-ink-2">
+              <input
+                type="checkbox"
+                checked={steadiest}
+                disabled={busy}
+                onChange={(event) => setSteadiest(event.target.checked)}
+                className="size-4 accent-accent"
+              />
+              Testing: grade my steadiest past 6 weeks instead of the latest
+            </label>
+          ) : null}
 
           <Button type="submit" disabled={busy || apiKey.trim().length < 8} className="mt-5 w-full">
             {busy ? (

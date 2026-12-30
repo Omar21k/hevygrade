@@ -2,12 +2,13 @@
 
 import { loadHevySession, type HevyPayload } from "@/hevy/session";
 import { subscribeSession } from "@/lib/sessionStore";
-import { loggedSplit, registerExercises, type Grade, type LagMap, type Plan, type RegionId, type Split } from "@/scoring";
+import type { Grade, LagMap, Plan, RegionId, Split } from "@/scoring";
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import {
   loadLagOverrides,
   loadPhysique,
   loadPlanChoices,
+  loadReview,
   NO_CHOICES,
   saveLagOverrides,
   savePlanChoices,
@@ -23,9 +24,12 @@ import {
   type Recommendation,
   type RegionView,
   type ReportDetails,
+  type ReviewStatus,
   type ScoringInput,
 } from "./view";
+import type { Brief } from "@/coach/brief";
 import type { PhysiqueBalance } from "@/physique/balance";
+import { trainedSplit } from "./trainedSplit";
 
 const NO_OVERRIDES: LagMap = {};
 const serverNull = () => null;
@@ -48,6 +52,9 @@ export type ReportData = {
   /** What the engine grades from, including the photo part of coverage. */
   scoring: ScoringInput;
   balance: PhysiqueBalance | null;
+  /** The one-pager Claude reviews. */
+  brief: Brief;
+  reviewStatus: ReviewStatus;
 };
 
 export type ReportState =
@@ -74,20 +81,16 @@ function useReportState(): ReportState & ReportActions {
   const overrides = useSyncExternalStore(subscribeSession, loadLagOverrides, () => NO_OVERRIDES);
   const choices = useSyncExternalStore(subscribeSession, loadPlanChoices, () => NO_CHOICES);
 
-  /** Hevy exercise ids only resolve after their stimulus defs are registered. */
-  const split = useMemo(() => {
-    if (!hevy) return null;
-    registerExercises(hevy.exercises ?? []);
-    // Score what you actually logged; saved routines are context for fixes.
-    return loggedSplit(hevy.split, hevy.history, hevy.sessions);
-  }, [hevy]);
+  const review = useSyncExternalStore(subscribeSession, loadReview, serverNull);
+
+  const split = useMemo(() => (hevy ? trainedSplit(hevy) : null), [hevy]);
 
   const lagMap = useMemo<LagMap>(() => ({ ...(physique?.lagMap ?? {}), ...overrides }), [physique, overrides]);
 
   const core = useMemo(() => {
     if (!split || !hevy) return null;
-    return buildReport({ hevy, split, lagMap, physique, overrides });
-  }, [split, hevy, lagMap, physique, overrides]);
+    return buildReport({ hevy, split, lagMap, physique, overrides, review });
+  }, [split, hevy, lagMap, physique, overrides, review]);
 
   const setGoal = useCallback(
     (region: RegionId, goal: Goal) => {

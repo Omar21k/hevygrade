@@ -1,6 +1,8 @@
 import { getExercise, tryGetExercise } from "./catalog";
 import { clamp, round1, weightedMean } from "./math";
+import { readinessBetween, type Readiness } from "./readiness";
 import {
+  REGION_IDS,
   REGION_META,
   regionScoreWeight,
   regionVerb,
@@ -316,73 +318,119 @@ function estimateProgression(input: ScoreInput): number {
   return (pool.reduce((sum, value) => sum + value, 0) / pool.length) * 2;
 }
 
+/** What each rule takes off recovery, so the biggest problem can be listed first. */
+type Deduction = { points: number; finding: Finding };
+
+/** Points off for a muscle exactly at its recovery limit; ramps from 0 at the top of its range. */
+const LIMIT_POINTS = 1.5;
+const PAST_LIMIT_POINTS_PER_SET = 0.25;
+const MAX_LOAD_POINTS = 3;
+/** Priorities get the extra work on purpose, so it costs them less. */
+const LAGGING_RELIEF = 2 / 3;
+/** Below this a rule isn't worth telling anyone about, so it doesn't cost points either. */
+const MIN_POINTS = 0.1;
+
+/** 0 at the top of the muscle's range, 1 at its recovery limit, above 1 past it. */
+export function loadPastRange(row: RegionBreakdown): number {
+  return Math.max(0, (row.effectiveSets - row.targetHigh) / Math.max(row.mrv - row.targetHigh, 1));
+}
+
+function weeklyLoad(regions: RegionBreakdown[]): Deduction[] {
+  return regions.flatMap((row) => {
+    const past = loadPastRange(row);
+    const over = Math.max(0, row.effectiveSets - row.mrv);
+    const raw = Math.min(MAX_LOAD_POINTS, LIMIT_POINTS * Math.min(past, 1) + PAST_LIMIT_POINTS_PER_SET * over);
+    const points = raw * (row.priority === "lagging" ? LAGGING_RELIEF : 1);
+    if (points < MIN_POINTS) return [];
+    const plural = regionVerb(row.region) === "are";
+    const title =
+      over > 0
+        ? `${row.label} ${plural ? "are" : "is"} past recoverable volume`
+        : past >= 0.5
+          ? `${row.label} ${plural ? "are" : "is"} close to ${plural ? "their" : "its"} recovery limit`
+          : `${row.label} ${plural ? "are" : "is"} above ${plural ? "their" : "its"} useful range`;
+    return [
+      {
+        points,
+        finding: {
+          id: `recovery-${over > 0 ? "mrv" : "load"}-${row.region}`,
+          metric: "recovery" as const,
+          severity: past >= 0.5 ? ("warn" as const) : ("info" as const),
+          region: row.region,
+          title,
+          detail: `${row.effectiveSets} effective sets a week. The useful range is ${row.targetLow}–${row.targetHigh}, and about ${row.mrv} is what most people recover from.`,
+          suggestedChange: `Cut ${row.label.toLowerCase()} toward ${row.targetHigh} sets and keep the hard ones.`,
+        },
+      },
+    ];
+  });
+}
+
+/** Ramps from 24 working sets in a session; 30 costs half a point. */
+function longSessions(sessions: { dayId: string; title: string; workingSets: number }[]): Deduction[] {
+  return sessions.flatMap((session) => {
+    const points = Math.min(1, ((session.workingSets - 24) / 6) * 0.5);
+    if (points < MIN_POINTS) return [];
+    return [
+      {
+        points,
+        finding: {
+          id: `recovery-session-${session.dayId}`,
+          metric: "recovery" as const,
+          severity: session.workingSets > 30 ? ("warn" as const) : ("info" as const),
+          title: `${session.title} is a long session`,
+          detail: `${session.workingSets} working sets in one day, so the last exercises get your most tired sets.`,
+          suggestedChange: "Move isolation work to another day or drop redundant sets.",
+        },
+      },
+    ];
+  });
+}
+
 function scoreRecovery(
   input: ScoreInput,
   regions: RegionBreakdown[],
 ): { score: number; findings: Finding[]; notes: string[] } {
-  const findings: Finding[] = [];
   const notes: string[] = [];
   const analysis = analyzeVolume(input.split, input.lagMap);
-  let deductions = 0;
+  const deductions: Deduction[] = [
+    ...weeklyLoad(regions),
+    ...longSessions(analysis.sessionWorkingSets),
+    ...incompleteRecovery(input, regions),
+    ...overreach(input, regions),
+    ...volumeSpikes(input, regions),
+  ];
 
-  for (const row of regions) {
-    if (row.effectiveSets > row.mrv) {
-      const hit = row.priority === "lagging" ? 1 : 1.5;
-      deductions += hit;
-      findings.push({
-        id: `recovery-mrv-${row.region}`,
+  // Ramps from 110 working sets a week; 140 costs a point.
+  const systemic = Math.min(1.5, (analysis.weeklyWorkingSets - 110) / 30);
+  if (systemic >= MIN_POINTS) {
+    deductions.push({
+      points: systemic,
+      finding: {
+        id: "recovery-systemic",
         metric: "recovery",
-        severity: "warn",
-        region: row.region,
-        title: `${row.label} ${regionVerb(row.region)} past recoverable volume`,
-        detail: `${row.effectiveSets} effective sets/week vs MRV ~${row.mrv}. Extra sets here steal recovery from the rest of the split.`,
-        suggestedChange: `Cut ${row.label.toLowerCase()} toward ${row.targetHigh} sets and keep the hard ones.`,
-      });
-    }
-  }
-
-  for (const session of analysis.sessionWorkingSets) {
-    if (session.workingSets > 30) {
-      deductions += 0.5;
-      findings.push({
-        id: `recovery-session-${session.dayId}`,
-        metric: "recovery",
-        severity: "warn",
-        title: `${session.title} is a high-fatigue session`,
-        detail: `${session.workingSets} working sets in one day. Quality on the last movements will collapse.`,
-        suggestedChange: "Move isolation work to another day or drop redundant sets.",
-      });
-    }
-  }
-
-  if (analysis.weeklyWorkingSets > 140) {
-    deductions += 1;
-    findings.push({
-      id: "recovery-systemic",
-      metric: "recovery",
-      severity: "warn",
-      title: "Weekly set count is systemically high",
-      detail: `${Math.round(analysis.weeklyWorkingSets)} working sets a week.`,
-      suggestedChange: "Trim maintenance regions first, not lagging ones.",
+        severity: systemic >= 1 ? "warn" : "info",
+        title: "Your weekly set count is high overall",
+        detail: `${Math.round(analysis.weeklyWorkingSets)} working sets a week.`,
+        suggestedChange: "Trim maintenance regions first, not lagging ones.",
+      },
     });
   }
-
-  deductions += consecutiveOverlap(input, regions, findings);
-  deductions += overreach(input, regions, findings);
-  deductions += volumeSpikes(input, regions, findings);
 
   const flexorLoad = regions
     .filter((row) => REGION_META[row.region].group === "arm_flexors")
     .reduce((sum, row) => sum + row.effectiveSets, 0);
   if (flexorLoad > 28) {
-    deductions += 0.75;
-    findings.push({
-      id: "recovery-elbows",
-      metric: "recovery",
-      severity: "info",
-      title: "Elbow-flexor load is stacked",
-      detail: `Biceps + brachialis + forearms total ${round1(flexorLoad)} effective sets/week.`,
-      suggestedChange: "Keep hammers if arms are lagging from the front, but drop a redundant supinated curl.",
+    deductions.push({
+      points: 0.75,
+      finding: {
+        id: "recovery-elbows",
+        metric: "recovery",
+        severity: "info",
+        title: "Curls, pulls and forearm work add up",
+        detail: `Biceps, brachialis and forearms get ${round1(flexorLoad)} effective sets a week between them, all of it through the elbows.`,
+        suggestedChange: "Keep hammers if arms are lagging from the front, but drop a redundant supinated curl.",
+      },
     });
   }
 
@@ -391,19 +439,44 @@ function scoreRecovery(
     notes.push("Front delts often blow up from chest + pressing even without isolation.");
   }
 
-  const score = round1(clamp(10 - deductions, 0, 10));
-  if (findings.length === 0) {
+  const total = deductions.reduce((sum, item) => sum + item.points, 0);
+  if (deductions.length === 0) {
     notes.push("Volume and spacing look recoverable relative to this split.");
   }
-  return { score, findings, notes };
+  return {
+    score: round1(clamp(10 - total, 0, 10)),
+    findings: [...deductions].sort((a, b) => b.points - a.points).map((item) => item.finding),
+    notes,
+  };
 }
 
 /** Back-to-back pairs that happen at least every other week count against recovery. */
 const BACK_TO_BACK_MIN_PER_WEEK = 0.5;
 
+const WEEKDAY = /\b(sun|mon|tue|wed|thu|fri|sat)(?:s|r|rs|day|sday|nesday|rsday|urday)?\b/i;
+const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+
+/** 0–6 when a routine is named after its day, like "Tue - Arms". */
+function weekdayOf(title: string): number | null {
+  const match = WEEKDAY.exec(title);
+  return match ? WEEKDAYS.indexOf(match[1].toLowerCase()) : null;
+}
+
+/** Consecutive weekdays, Saturday into Sunday included, or null unless every routine names its day. */
+function weekdayPairs(days: RoutineDay[]): [RoutineDay, RoutineDay][] | null {
+  const named = days.map((day) => ({ day, weekday: weekdayOf(day.title) }));
+  if (named.length === 0 || named.some((item) => item.weekday === null)) return null;
+  return named.flatMap((from) =>
+    named
+      .filter((to) => to.weekday === (from.weekday! + 1) % 7)
+      .map((to): [RoutineDay, RoutineDay] => [from.day, to.day]),
+  );
+}
+
 /**
  * Pairs of days trained on consecutive dates. From logs these are real
- * calendar pairs; from routines it's the routine order in Hevy.
+ * calendar pairs; from routines it's the weekday in their names, else the
+ * routine order in Hevy.
  */
 export function backToBackPairs(split: ScoreInput["split"]): [RoutineDay, RoutineDay][] {
   const days = split.days.filter((day) => perWeekOf(day) > 0);
@@ -417,12 +490,12 @@ export function backToBackPairs(split: ScoreInput["split"]): [RoutineDay, Routin
         return from && to ? [[from, to] as [RoutineDay, RoutineDay]] : [];
       });
   }
+  const named = weekdayPairs(days);
+  if (named) return named;
   const pairs: [RoutineDay, RoutineDay][] = [];
   for (let i = 0; i < days.length - 1; i += 1) pairs.push([days[i], days[i + 1]]);
   return pairs;
 }
-
-export const HEAVY_REGIONS: RegionId[] = ["chest_mid", "chest_upper", "quads", "hamstrings", "lats", "erectors"];
 
 export function primarySetsOn(day: RoutineDay, region: RegionId): number {
   let sets = 0;
@@ -436,36 +509,46 @@ export function primarySetsOn(day: RoutineDay, region: RegionId): number {
   return sets;
 }
 
-function consecutiveOverlap(
-  input: ScoreInput,
-  regions: RegionBreakdown[],
-  findings: Finding[],
-): number {
-  const logged = input.split.source === "logged";
-  let penalty = 0;
-  for (const [a, b] of backToBackPairs(input.split)) {
-    for (const region of HEAVY_REGIONS) {
-      if (primarySetsOn(a, region) >= 2 && primarySetsOn(b, region) >= 2) {
-        penalty += 1.25;
-        const row = regions.find((item) => item.region === region);
-        findings.push({
-          id: `recovery-consecutive-${region}-${a.id}-${b.id}`,
-          metric: "recovery",
-          severity: "warn",
-          region,
-          title: `${row?.label ?? region} ${regionVerb(region)} trained on back-to-back days`,
-          detail:
-            a.id === b.id
-              ? `You often log ${a.title} two days in a row, and it includes primary work.`
-              : logged
-                ? `You often log ${b.title} the day after ${a.title}, and both include primary work.`
-                : `${a.title} and ${b.title} both include primary work.`,
-          suggestedChange: "Put a rest or an unrelated session between those days.",
-        });
-      }
-    }
-  }
-  return penalty;
+/** Going in at least this recovered costs nothing. */
+const READY_ENOUGH = 0.85;
+const READINESS_POINTS = 2.5;
+/** Full-body or upper days on consecutive dates overlap in many muscles; don't let that be the whole score. */
+const MAX_READINESS_POINTS = 4;
+
+/** Muscles trained directly the day after another session tired them, per back-to-back pair. */
+export function recoveryConflicts(split: ScoreInput["split"]): Readiness[] {
+  return backToBackPairs(split)
+    .flatMap(([from, to]) => readinessBetween(from, to, REGION_IDS))
+    .filter((item) => (READY_ENOUGH - item.ready) * READINESS_POINTS >= MIN_POINTS);
+}
+
+function incompleteRecovery(input: ScoreInput, regions: RegionBreakdown[]): Deduction[] {
+  const often = input.split.source === "logged" ? "You often log" : "Your routines put";
+  const conflicts = recoveryConflicts(input.split);
+  const total = conflicts.reduce((sum, item) => sum + (READY_ENOUGH - item.ready) * READINESS_POINTS, 0);
+  const scale = total > MAX_READINESS_POINTS ? MAX_READINESS_POINTS / total : 1;
+  return conflicts.map((item) => {
+    const { region, from, to, before, ready } = item;
+    const name = regions.find((row) => row.region === region)?.label ?? regionLabel(region);
+    const plural = regionVerb(region) === "are";
+    const drivers = before.drivers.slice(0, 2).map((driver) => driver.name).join(" and ");
+    const repeat = from.id === to.id;
+    return {
+      points: (READY_ENOUGH - ready) * READINESS_POINTS * scale,
+      finding: {
+        id: `recovery-consecutive-${region}-${from.id}-${to.id}`,
+        metric: "recovery" as const,
+        severity: ready < 0.65 ? ("warn" as const) : ("info" as const),
+        region,
+        title:
+          before.direct >= 2
+            ? `${name} ${plural ? "are" : "is"} trained on back-to-back days`
+            : `${name} ${plural ? "go" : "goes"} into ${to.title} still tired`,
+        detail: `${often} ${repeat ? `${from.title} two days in a row` : `${to.title} the day after ${from.title}`}. ${drivers} already ${before.drivers.length > 1 ? "work" : "works"} ${name.toLowerCase()}, so ${plural ? "they're" : "it's"} only about ${Math.round(ready * 100)}% recovered.`,
+        suggestedChange: "Put a rest or an unrelated session between those days.",
+      },
+    };
+  });
 }
 
 /** Logged exercises that train a region as a primary mover. */
@@ -480,10 +563,10 @@ function loggedExercisesFor(history: HistorySet[], region: RegionId): string[] {
  * The clearest overtraining signal logs can show: a muscle trained past its
  * useful range while the lifts that train it go backwards.
  */
-function overreach(input: ScoreInput, regions: RegionBreakdown[], findings: Finding[]): number {
+function overreach(input: ScoreInput, regions: RegionBreakdown[]): Deduction[] {
   const history = input.history ?? [];
-  if (history.length === 0) return 0;
-  let penalty = 0;
+  const deductions: Deduction[] = [];
+  if (history.length === 0) return deductions;
   for (const row of regions) {
     if (row.effectiveSets <= row.targetHigh) continue;
     const trends = loggedExercisesFor(history, row.region)
@@ -491,10 +574,9 @@ function overreach(input: ScoreInput, regions: RegionBreakdown[], findings: Find
       .filter((item) => item.trend && item.trend.sessions >= 3);
     const down = trends.filter((item) => item.trend!.direction === "down");
     if (down.length === 0 || down.length * 2 < trends.length) continue;
-    penalty += row.priority === "lagging" ? 0.75 : 1;
     const worst = down.sort((a, b) => a.trend!.change - b.trend!.change)[0];
     const name = getExercise(worst.id).name;
-    findings.push({
+    deductions.push({ points: row.priority === "lagging" ? 0.75 : 1, finding: {
       id: `recovery-overreach-${row.region}`,
       metric: "recovery",
       severity: "warn",
@@ -502,19 +584,20 @@ function overreach(input: ScoreInput, regions: RegionBreakdown[], findings: Find
       title: `${row.label} ${regionVerb(row.region) === "are" ? "look" : "looks"} overworked`,
       detail: `${row.effectiveSets} effective sets a week, above the ${row.targetLow}–${row.targetHigh} range, and ${describeTrend(name, worst.trend!).replace(/^[^:]+: /, `${name} is `)}`,
       suggestedChange: `Cut ${row.label.toLowerCase()} toward ${row.targetHigh} sets a week and let ${name} recover.`,
-    });
+    } });
   }
-  return penalty;
+  return deductions;
 }
 
 const SPIKE_RATIO = 1.5;
 const SPIKE_MIN_EXTRA = 6;
 
 /** Last logged week against the weekly average: a sudden jump is harder to recover from than steady volume. */
-function volumeSpikes(input: ScoreInput, regions: RegionBreakdown[], findings: Finding[]): number {
+function volumeSpikes(input: ScoreInput, regions: RegionBreakdown[]): Deduction[] {
+  const deductions: Deduction[] = [];
   const history = input.history ?? [];
   const latest = history.reduce((max, set) => (set.date > max ? set.date : max), "");
-  if (!latest) return 0;
+  if (!latest) return deductions;
   const end = Date.parse(`${latest.slice(0, 10)}T00:00:00Z`);
   const dayIndex = (date: string) => Math.round((end - Date.parse(`${date.slice(0, 10)}T00:00:00Z`)) / 86_400_000);
   const weeks = LOGGED_WINDOW_DAYS / 7;
@@ -529,13 +612,11 @@ function volumeSpikes(input: ScoreInput, regions: RegionBreakdown[], findings: F
       if (ago < 7) lastWeek.set(stim.region, (lastWeek.get(stim.region) ?? 0) + stim.weight);
     }
   }
-  let penalty = 0;
   for (const row of regions) {
     const recent = lastWeek.get(row.region) ?? 0;
     const average = (window.get(row.region) ?? 0) / weeks;
     if (recent < average * SPIKE_RATIO || recent - average < SPIKE_MIN_EXTRA || recent <= row.targetHigh) continue;
-    penalty += 0.5;
-    findings.push({
+    deductions.push({ points: 0.5, finding: {
       id: `recovery-spike-${row.region}`,
       metric: "recovery",
       severity: "info",
@@ -543,9 +624,9 @@ function volumeSpikes(input: ScoreInput, regions: RegionBreakdown[], findings: F
       title: `${row.label} jumped to ${round1(recent)} sets last week`,
       detail: `Your weekly average is ${round1(average)}. The week ending ${formatDay(latest)} was a big step up.`,
       suggestedChange: "Build volume up a few sets a week instead of all at once.",
-    });
+    } });
   }
-  return penalty;
+  return deductions;
 }
 
 export const OVERALL_WEIGHTS = { coverage: 0.4, growth: 0.35, recovery: 0.25 } as const;
@@ -576,5 +657,40 @@ export function gradeSplit(input: ScoreInput): Grade {
       usedHistory: Boolean(input.history && input.history.length > 0),
       growthCappedWithoutHistory: growth.capped,
     },
+  };
+}
+
+/** More routines than this can't be one week, so they're probably more than one program. */
+const MAX_WEEKLY_ROUTINES = 7;
+
+/**
+ * Recovery if you did every saved routine once a week, set for set. Kept apart
+ * from the grade, which only reads what you logged. Null when the routines
+ * don't add up to one week of training.
+ */
+export function savedSplitRecovery(
+  routines: ScoreInput["split"],
+  logged: ScoreInput["split"],
+  lagMap: ScoreInput["lagMap"],
+): { score: number; findings: Finding[]; days: number; sets: number } | null {
+  const days = routines.days.filter((day) => day.exercises.length > 0).map((day) => ({ ...day, perWeek: 1 }));
+  if (days.length === 0 || days.length > MAX_WEEKLY_ROUTINES) return null;
+  const split = {
+    ...routines,
+    days,
+    source: "routines" as const,
+    // Without weekday names the order is unknown, so only count days you've really done back to back.
+    backToBack: weekdayPairs(days) ? undefined : (logged.backToBack ?? []),
+  };
+  const { recovery, findings } = gradeSplit({ split, lagMap });
+  return {
+    score: recovery.score,
+    findings: findings.filter((finding) => finding.metric === "recovery"),
+    days: days.length,
+    sets: days.reduce(
+      (sum, day) =>
+        sum + day.exercises.reduce((total, item) => total + item.sets.filter((set) => set.type !== "warmup").length, 0),
+      0,
+    ),
   };
 }

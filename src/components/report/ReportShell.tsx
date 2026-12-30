@@ -1,6 +1,6 @@
 "use client";
 
-import { DemoBadge, Wordmark } from "@/components/ui";
+import { DemoBadge, TestPeriodBadge, Wordmark } from "@/components/ui";
 import { useReport } from "@/report/ReportContext";
 import { updatedLabel } from "@/report/view";
 import Link from "next/link";
@@ -67,6 +67,7 @@ export function ReportShell({ children }: { children: ReactNode }) {
           <div className="flex items-center gap-3">
             <Wordmark />
             {hevy?.demo ? <DemoBadge /> : null}
+            {hevy?.testPeriod ? <TestPeriodBadge period={hevy.testPeriod} /> : null}
           </div>
           {hevy?.demo ? (
             <p className="text-right text-[14px] leading-[22px] text-ink-3">Example routines, no workout history</p>

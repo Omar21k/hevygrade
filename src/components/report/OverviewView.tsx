@@ -5,7 +5,7 @@ import { Dialog, StatusLabel, TextLink } from "@/components/ui";
 import { useReadyReport } from "@/report/ReportContext";
 import {
   focusRegions,
-  impactLabel,
+  effectLabel,
   METRIC_LABEL,
   METRICS,
   lackingFromPhotos,
@@ -17,7 +17,7 @@ import {
 } from "@/report/view";
 import Link from "next/link";
 import { useState } from "react";
-import { OverallExplanation, ReportDetailsPanel, ScoreExplanation } from "./ReportDialogs";
+import { FullSplitScore, OverallExplanation, ReportDetailsPanel, ScoreExplanation } from "./ReportDialogs";
 import { recAnchor } from "./recAnchor";
 
 function cardDetail(metric: Metric, data: ReturnType<typeof useReadyReport>): string {
@@ -35,7 +35,7 @@ function cardDetail(metric: Metric, data: ReturnType<typeof useReadyReport>): st
   if (metric === "growth") {
     return data.stories.growth.projected ? "Projected from routines" : `From ${data.hevy.workoutCount} logged workouts`;
   }
-  return "Estimated from your schedule";
+  return data.stories.recovery.fullSplit ? "From what you logged" : "Estimated from your schedule";
 }
 
 export function OverviewView() {
@@ -55,7 +55,7 @@ export function OverviewView() {
           <div className="min-w-0">
             <p className="hg-eyebrow">Your training, in focus</p>
             <h1 className="hg-h1 mt-2">{overviewHeadline(grade.overall)}</h1>
-            <p className="mt-3 max-w-[640px] text-ink-2">{overviewSubline(regions)}</p>
+            <p className="mt-3 max-w-[640px] text-ink-2">{overviewSubline(regions, recommendations)}</p>
           </div>
           <button
             type="button"
@@ -108,6 +108,12 @@ export function OverviewView() {
                     <StatusLabel tone={scoreTone(score)}>{scoreStatus(score)}</StatusLabel>
                   </span>
                   <span className="mt-1 text-[14px] leading-[22px] text-ink-3">{cardDetail(metric, data)}</span>
+                  {metric === "recovery" && data.stories.recovery.fullSplit ? (
+                    <span className="mt-4 flex items-baseline justify-between gap-3 border-t border-line pt-3 text-[14px] leading-[22px] text-ink-2">
+                      Your full saved split
+                      <FullSplitScore score={data.stories.recovery.fullSplit.score} />
+                    </span>
+                  ) : null}
                   <span className="sr-only">. Open details.</span>
                 </button>
               </li>
@@ -169,7 +175,7 @@ export function OverviewView() {
                     <TextLink href={`/report/plan#${recAnchor(rec.id)}`}>
                       View suggested change <span aria-hidden>→</span>
                     </TextLink>
-                    <p className="text-[14px] leading-[22px] text-ink-2">{impactLabel(rec.impact)}</p>
+                    <p className="text-[14px] leading-[22px] text-ink-2">{effectLabel(rec)}</p>
                   </div>
                 </article>
               </li>

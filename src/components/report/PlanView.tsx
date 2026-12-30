@@ -3,9 +3,10 @@
 import { ACTIVE_ROUTINE_WEEKS } from "@/scoring";
 import { EvidenceList } from "./Evidence";
 import { Button, TextLink } from "@/components/ui";
+import { requestReview } from "@/report/requestReview";
 import { useReadyReport } from "@/report/ReportContext";
 import {
-  impactLabel,
+  effectLabel,
   METRIC_LABEL,
   METRICS,
   projectChanges,
@@ -50,7 +51,34 @@ function ResumeComparison({ row, resume }: { row: ComparisonRow; resume: NonNull
   );
 }
 
+function OrderComparison({ row, order }: { row: ComparisonRow; order: NonNullable<ComparisonRow["order"]> }) {
+  const lists = [
+    { label: "Current order", names: order.from },
+    { label: "Suggested order", names: order.to },
+  ];
+  return (
+    <div className="rounded-control bg-bg/60 px-4 py-3">
+      <p className="hg-eyebrow">{row.dayTitle}</p>
+      <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-6">
+        {lists.map(({ label, names }) => (
+          <div key={label} className="min-w-0">
+            <p className="text-[12px] font-medium leading-[18px] text-ink-3">{label}</p>
+            <ol className="mt-0.5 list-inside list-decimal text-[15px] leading-[24px]">
+              {names.map((name, index) => (
+                <li key={name} className={order.from[index] === order.to[index] ? "text-ink-3" : "text-ink"}>
+                  {name}
+                </li>
+              ))}
+            </ol>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Comparison({ row }: { row: ComparisonRow }) {
+  if (row.order) return <OrderComparison row={row} order={row.order} />;
   if (row.resume) return <ResumeComparison row={row} resume={row.resume} />;
   const moved = row.toDayTitle !== undefined;
   return (
@@ -64,6 +92,90 @@ function Comparison({ row }: { row: ComparisonRow }) {
         <Slot label="Suggested" slot={row.suggested} empty="Removed" />
       </div>
     </div>
+  );
+}
+
+const ORIGIN_LABEL: Record<NonNullable<Recommendation["origin"]>, string> = {
+  kept: "Rules, kept by Claude",
+  edited: "Edited by Claude",
+  added: "Added by Claude",
+  rules: "From the rules",
+};
+
+/** Who wrote this list: the rules alone, or the rules after Claude's review. */
+function ReviewPanel() {
+  const { brief, reviewStatus, hevy, physique } = useReadyReport();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (reviewStatus.state === "reviewed") {
+    const { summary, dropped, rejected } = reviewStatus;
+    return (
+      <section aria-labelledby="claude-review" className="rounded-card border border-line bg-surface p-5 md:p-6">
+        <h2 id="claude-review" className="hg-eyebrow">
+          Claude&apos;s review
+        </h2>
+        <p className="mt-2 max-w-[720px] text-ink">{summary}</p>
+        {rejected.length > 0 ? (
+          <p className="mt-2 max-w-[720px] text-[14px] leading-[22px] text-ink-3">
+            {rejected.length === 1 ? "One of these edits" : `${rejected.length} of these edits`} didn&apos;t pass the
+            safety limits, so the list below differs slightly.
+          </p>
+        ) : null}
+        {dropped.length + rejected.length > 0 ? (
+          <details className="mt-2 text-[14px] leading-[22px]">
+            <summary className="inline-flex min-h-11 cursor-pointer items-center text-accent hover:text-accent-hover">
+              What was left out
+            </summary>
+            <ul className="flex flex-col gap-2 text-ink-2">
+              {dropped.map((item) => (
+                <li key={`dropped-${item.headline}`}>
+                  <span className="text-ink">{item.headline}.</span> {item.reason}
+                </li>
+              ))}
+              {rejected.map((item) => (
+                <li key={`rejected-${item.headline}`}>
+                  <span className="text-ink">{item.headline}.</span> Claude suggested this, but {item.reason}.
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
+      </section>
+    );
+  }
+  if (hevy.demo) return null;
+
+  async function review() {
+    setBusy(true);
+    setError(null);
+    try {
+      await requestReview(brief);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Claude's review didn't come back.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-line bg-surface p-5 md:p-6">
+      <div className="max-w-[560px]">
+        <p className="text-ink">These come from fixed rules, not yet reviewed for you.</p>
+        <p className="mt-1 text-[14px] leading-[22px] text-ink-3">
+          Claude can check them against {physique?.status === "graded" ? "your photo read, " : ""}your lifts and your
+          exercise order. This sends your training summary to Anthropic.
+        </p>
+        {error ? (
+          <p role="alert" className="mt-2 text-[14px] leading-[22px] text-warn">
+            {error}
+          </p>
+        ) : null}
+      </div>
+      <Button variant="secondary" onClick={review} disabled={busy}>
+        {busy ? "Reviewing…" : "Review with Claude"}
+      </Button>
+    </section>
   );
 }
 
@@ -106,6 +218,7 @@ function RecommendationCard({
             {rec.headline}
           </span>
           <span className="flex items-center gap-3 text-[14px] font-normal">
+            {rec.origin ? <span className="text-ink-3">{ORIGIN_LABEL[rec.origin]}</span> : null}
             {selected ? <span className="text-accent">✓ In your plan</span> : null}
             {position === 0 && !selected ? (
               <span className="rounded-full bg-accent/15 px-2.5 py-0.5 text-[12px] font-medium leading-[18px] text-accent">
@@ -119,7 +232,7 @@ function RecommendationCard({
       <div id={panelId} hidden={!expanded} className="border-t border-line px-5 pb-5 pt-4 md:px-6">
         <p className="text-ink">{rec.action}.</p>
         <p className="mt-1 text-[14px] leading-[22px] text-ink-3">
-          {rec.sessionImpact} · {impactLabel(rec.impact)}
+          {rec.sessionImpact} · {effectLabel(rec)}
         </p>
         <div className="mt-4 flex flex-col gap-2">
           {rec.rows.map((row, index) => (
@@ -221,9 +334,12 @@ export function PlanView() {
       <div className="max-w-[720px]">
         <h1 className="hg-h1">Your split is at its balance point.</h1>
         <p className="mt-3 text-ink-2">
-          No single change improves your scores enough to recommend right now. Keep logging workouts so progression can
+          Nothing is worth changing right now. Keep logging workouts so progression can
           be tracked, and check back after your next training block.
         </p>
+        <div className="mt-6">
+          <ReviewPanel />
+        </div>
         <TextLink href="/report/regions" className="mt-4">
           Review your muscle regions <span aria-hidden>→</span>
         </TextLink>
@@ -240,6 +356,8 @@ export function PlanView() {
           This plan does not modify your Hevy routines. Make the changes in Hevy when you&apos;re ready.
         </p>
       </section>
+
+      <ReviewPanel />
 
       <div className="flex flex-col gap-3">
         {visible.map((rec) => (
@@ -329,7 +447,9 @@ export function PlanView() {
               rec.rows.map((row, index) => (
                 <li key={`${rec.id}-${index}`}>
                   <span className="text-ink">{row.dayTitle}:</span>{" "}
-                  {row.resume
+                  {row.order
+                    ? `new order: ${row.order.to.join(", ")}`
+                    : row.resume
                     ? "do it once a week again"
                     : row.toDayTitle
                     ? `move ${row.current?.name} to ${row.toDayTitle}`

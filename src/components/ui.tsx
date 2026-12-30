@@ -56,6 +56,23 @@ export function DemoBadge() {
   );
 }
 
+/** Marks a report graded on a past stretch, so "last 6 weeks" isn't read as this month. */
+export function TestPeriodBadge({ period }: { period: { from: string; to: string } }) {
+  const day = (date: string, year: boolean) =>
+    new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      ...(year ? { year: "numeric" } : {}),
+      timeZone: "UTC",
+    });
+  const sameYear = period.from.slice(0, 4) === period.to.slice(0, 4);
+  return (
+    <span className="rounded-full bg-warn/15 px-2.5 py-0.5 text-[12px] font-medium leading-[18px] text-warn">
+      Test: {day(period.from, !sameYear)} – {day(period.to, true)}
+    </span>
+  );
+}
+
 export type StatusTone = "good" | "warn" | "muted" | "bad";
 
 const TONE_TEXT: Record<StatusTone, string> = {

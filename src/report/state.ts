@@ -2,6 +2,7 @@ import { readSessionJson, removeSessionKeys, writeSessionJson } from "@/lib/sess
 import type { PhysiqueAssessment, PhysiqueView } from "@/physique/types";
 import { lagMapFromPhysique } from "@/physique/lagMap";
 import type { Finding, LagMap, RegionId } from "@/scoring";
+import type { SavedReview } from "./view";
 
 export type PhysiqueResult = {
   status: "graded" | "skipped";
@@ -31,6 +32,7 @@ export type PlanChoices = {
 const PHYSIQUE_KEY = "hevygrade.physique";
 const OVERRIDES_KEY = "hevygrade.lagOverrides";
 const PLAN_KEY = "hevygrade.planChoices";
+const REVIEW_KEY = "hevygrade.review";
 const REVEAL_KEY = "hevygrade.revealSeen";
 const NO_OVERRIDES: LagMap = Object.freeze({});
 export const NO_CHOICES: PlanChoices = Object.freeze({ selected: [], dismissed: [] }) as PlanChoices;
@@ -63,6 +65,16 @@ export function savePlanChoices(choices: PlanChoices) {
   writeSessionJson(PLAN_KEY, choices);
 }
 
+export function loadReview(): SavedReview | null {
+  return readSessionJson<SavedReview>(REVIEW_KEY);
+}
+
+/** Selections point at the old list of moves, so they go when a new review arrives. */
+export function saveReview(review: SavedReview) {
+  removeSessionKeys(PLAN_KEY);
+  writeSessionJson(REVIEW_KEY, review);
+}
+
 export function loadRevealSeen(): boolean {
   return readSessionJson<boolean>(REVEAL_KEY) ?? false;
 }
@@ -73,5 +85,5 @@ export function markRevealSeen() {
 
 /** Inputs changed, so the old reveal, selections and goal edits no longer describe this report. */
 export function resetReportProgress() {
-  removeSessionKeys(PLAN_KEY, REVEAL_KEY);
+  removeSessionKeys(PLAN_KEY, REVIEW_KEY, REVEAL_KEY);
 }

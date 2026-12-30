@@ -43,7 +43,7 @@ export function routinesToSplit(
       });
       return {
         id: routine.id,
-        title: routine.title,
+        title: routine.title.trim(),
         exercises,
       };
     })
@@ -62,10 +62,29 @@ export function routinesToSplit(
   };
 }
 
-export function workoutsToHistory(workouts: HevyWorkout[]): HistorySet[] {
+/**
+ * The calendar day a workout happened on where you are. Hevy sends UTC times,
+ * so without the time zone an evening session in the US lands on the next day
+ * and back-to-back days get lost.
+ */
+export function workoutDate(workout: HevyWorkout, timeZone?: string): string {
+  const time = workout.start_time ?? workout.end_time ?? "";
+  const at = new Date(time);
+  if (!timeZone || !/T.*(Z|[+-]\d\d:?\d\d)$/.test(time) || Number.isNaN(at.getTime())) return time.slice(0, 10);
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(at);
+    const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+    return `${part("year")}-${part("month")}-${part("day")}`;
+  } catch {
+    // Unknown time zone name.
+    return time.slice(0, 10);
+  }
+}
+
+export function workoutsToHistory(workouts: HevyWorkout[], timeZone?: string): HistorySet[] {
   const history: HistorySet[] = [];
   for (const workout of workouts) {
-    const date = (workout.start_time ?? workout.end_time ?? "").slice(0, 10);
+    const date = workoutDate(workout, timeZone);
     for (const exercise of workout.exercises ?? []) {
       const exerciseId = exercise.exercise_template_id;
       if (!exerciseId) continue;
@@ -85,15 +104,15 @@ export function workoutsToHistory(workouts: HevyWorkout[]): HistorySet[] {
 }
 
 /** Title, date and routine link for each workout, so logged sets can be grouped into sessions. */
-export function workoutsToSessions(workouts: HevyWorkout[]): LoggedSession[] {
+export function workoutsToSessions(workouts: HevyWorkout[], timeZone?: string): LoggedSession[] {
   return workouts.flatMap((workout) => {
-    const date = (workout.start_time ?? workout.end_time ?? "").slice(0, 10);
+    const date = workoutDate(workout, timeZone);
     if (!date) return [];
     return [
       {
         id: workout.id,
         date,
-        title: workout.title ?? "",
+        title: (workout.title ?? "").trim(),
         ...(workout.routine_id ? { routineId: workout.routine_id } : {}),
       },
     ];

@@ -19,6 +19,8 @@ export type ExerciseDef = {
   aliases?: string[];
   fatigue: "low" | "moderate" | "high";
   stimulus: ExerciseStimulus[];
+  /** Left out of the rules' own picks; Claude's review can still choose it. */
+  reviewOnly?: boolean;
 };
 
 export type PlannedSet = {

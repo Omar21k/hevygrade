@@ -1,4 +1,5 @@
 import { readSessionJson, writeSessionJson } from "@/lib/sessionStore";
+import type { TestPeriod } from "@/hevy/testPeriod";
 import type { ExerciseDef, HistorySet, LoggedSession, Split } from "@/scoring";
 
 export type HevyPayload = {
@@ -20,6 +21,8 @@ export type HevyPayload = {
   lastWorkoutAt?: string;
   /** ISO time the data was imported (or the demo was opened). */
   importedAt?: string;
+  /** Testing: `history` ends with this past stretch instead of today. */
+  testPeriod?: TestPeriod;
   /** Fixture data, not a real Hevy account. */
   demo?: boolean;
 };

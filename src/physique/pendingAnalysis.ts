@@ -39,9 +39,10 @@ export function pendingPhotoViews(): PhysiqueView[] {
 /**
  * Posts the stashed photos once and reads the body once. React runs the
  * preparing effect twice in development, and a Response body can only be
- * read once, so both callers share this already-parsed result.
+ * read once, so both callers share this already-parsed result. `training` is
+ * the logged-training summary Claude reads next to the photos.
  */
-export function postPendingPhotos(): Promise<PhysiqueUpload> {
+export function postPendingPhotos(training?: string): Promise<PhysiqueUpload> {
   if (!pending) return Promise.reject(new Error("no-photos"));
   if (!inflight) {
     const views = pendingPhotoViews();
@@ -49,6 +50,7 @@ export function postPendingPhotos(): Promise<PhysiqueUpload> {
     for (const [view, file] of Object.entries(pending)) {
       if (file) form.append(view, file);
     }
+    if (training) form.append("training", training);
     inflight = fetch("/api/physique", { method: "POST", body: form })
       .then(async (response) => {
         const payload = (await response.json().catch(() => ({}))) as PhysiqueUpload["payload"];

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { resetRuntimeCatalog } from "@/scoring/catalog";
 import { gradeSplit } from "@/scoring/score";
-import { routinesToSplit, workoutsToHistory } from "./map";
+import { routinesToSplit, workoutsToHistory, workoutDate } from "./map";
 
 describe("Hevy account mapping", () => {
   it("turns routines into a split the grader can score", () => {
@@ -60,5 +60,15 @@ describe("Hevy account mapping", () => {
       weightKg: 16,
       reps: 10,
     });
+  });
+});
+
+describe("workoutDate", () => {
+  const at = (start_time: string) => ({ id: "w", title: "Mon", start_time });
+  it("uses the day where you are, not the UTC day", () => {
+    expect(workoutDate(at("2026-11-03T01:30:00+00:00"), "America/Chicago")).toBe("2026-11-02");
+    expect(workoutDate(at("2026-11-03T01:30:00Z"))).toBe("2026-11-03");
+    expect(workoutDate(at("2026-11-03T01:30:00Z"), "Not/AZone")).toBe("2026-11-03");
+    expect(workoutDate(at("2026-11-03"), "America/Chicago")).toBe("2026-11-03");
   });
 });

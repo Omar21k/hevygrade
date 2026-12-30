@@ -6,6 +6,8 @@ import { assessPhysiqueFromImages } from "@/physique/vision";
 
 export const runtime = "nodejs";
 
+const MAX_TRAINING_CHARS = 30_000;
+
 export async function POST(request: Request) {
   const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
   if (!apiKey) {
@@ -43,8 +45,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Upload at least one physique photo." }, { status: 400 });
   }
 
+  // Optional: photos still get read if the training summary is missing or oversized.
+  const training = form.get("training");
+  const context = typeof training === "string" && training.length <= MAX_TRAINING_CHARS ? training : undefined;
+
   try {
-    const assessment = await assessPhysiqueFromImages(images, apiKey);
+    const assessment = await assessPhysiqueFromImages(images, apiKey, context);
     const { lagMap, findings } = lagMapFromPhysique(assessment);
     return NextResponse.json({ assessment, lagMap, findings });
   } catch (error) {

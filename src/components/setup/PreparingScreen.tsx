@@ -2,18 +2,28 @@
 
 import { Button, Wordmark } from "@/components/ui";
 import { clearPendingPhotos, hasPendingPhotos, postPendingPhotos } from "@/physique/pendingAnalysis";
-import { resetReportProgress, saveLagOverrides, savePhysique } from "@/report/state";
+import { loadHevySession } from "@/hevy/session";
+import { reviewSavedReport, trainingSummary } from "@/report/requestReview";
+import { loadPhysique, resetReportProgress, saveLagOverrides, savePhysique } from "@/report/state";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-const LINES = [
+const PHOTO_LINES = [
   "Reading your photos",
   "Analyzing chest",
   "Checking shoulders and arms",
   "Looking at your back",
-  "Comparing that with your routines",
+  "Comparing that with your logged training",
   "Spotting what's already working",
   "Looking at gaps",
+];
+
+const REVIEW_LINES = [
+  "Going through your logged sets",
+  "Checking which lifts are moving",
+  "Looking at what tires what",
+  "Checking the order of your exercises",
+  "Choosing your next moves",
 ];
 
 const STEP_MS = 900;
@@ -26,10 +36,12 @@ function prefersReducedMotion(): boolean {
 export function PreparingScreen() {
   const router = useRouter();
   const [step, setStep] = useState(0);
+  const [reviewing, setReviewing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!hasPendingPhotos()) {
+    const withPhotos = hasPendingPhotos();
+    if (!withPhotos && !(loadHevySession() && loadPhysique())) {
       router.replace("/photos");
       return;
     }
@@ -37,14 +49,26 @@ export function PreparingScreen() {
     const started = performance.now();
     let timer = 0;
     timer = window.setInterval(
-      () => setStep((current) => (current + 1) % LINES.length),
+      () => setStep((current) => current + 1),
       reduced ? 40 : STEP_MS,
     );
 
     let cancelled = false;
+    const finish = async () => {
+      setReviewing(true);
+      setStep(0);
+      // The rules' plan stands on its own, so a failed review never blocks the report.
+      await reviewSavedReport().catch(() => undefined);
+      const wait = reduced ? 0 : Math.max(0, MIN_MS - (performance.now() - started));
+      await new Promise((resolve) => window.setTimeout(resolve, wait));
+      if (cancelled) return;
+      clearPendingPhotos();
+      router.replace("/reveal");
+    };
     (async () => {
       try {
-        const result = await postPendingPhotos();
+        if (!withPhotos) return await finish();
+        const result = await postPendingPhotos(trainingSummary());
         if (cancelled) return;
         if (!result.ok || !result.payload.assessment) {
           throw new Error(
@@ -62,11 +86,7 @@ export function PreparingScreen() {
         });
         saveLagOverrides({});
         resetReportProgress();
-        const wait = reduced ? 0 : Math.max(0, MIN_MS - (performance.now() - started));
-        await new Promise((resolve) => window.setTimeout(resolve, wait));
-        if (cancelled) return;
-        clearPendingPhotos();
-        router.replace("/reveal");
+        await finish();
       } catch (caught) {
         if (cancelled) return;
         setError(caught instanceof Error ? caught.message : "Photo analysis failed.");
@@ -79,7 +99,8 @@ export function PreparingScreen() {
     };
   }, [router]);
 
-  const line = LINES[step];
+  const lines = reviewing ? REVIEW_LINES : PHOTO_LINES;
+  const line = lines[step % lines.length];
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
@@ -99,7 +120,7 @@ export function PreparingScreen() {
           </div>
         ) : (
           <>
-            <h1 className="sr-only">Analyzing your photos</h1>
+            <h1 className="sr-only">Putting your report together</h1>
             <p className="hg-eyebrow">Putting your report together</p>
             <p key={line} className="hg-swap mt-6 min-h-[36px] text-[26px] font-medium leading-[34px] text-ink" aria-live="polite">
               {line}…
