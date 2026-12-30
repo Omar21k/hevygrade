@@ -1,8 +1,9 @@
 "use client";
 
-import { Button } from "@/components/ui";
+import { Button, Icon } from "@/components/ui";
 import type { StrengthCard, StrengthReveal } from "@/report/view";
 import { useEffect, useState, type RefObject } from "react";
+import { BodyMap } from "./BodyMap";
 
 /** Two beats of build-up before the first card. */
 const INTRO_BEAT_MS = 1100;
@@ -80,16 +81,16 @@ function QuietStage({
   useEffect(() => onSeen(), [onSeen]);
   return (
     <section className="mt-10 flex flex-1 flex-col">
-      <p className="hg-eyebrow">Before the scores</p>
+      <p className="hg-label">Before the scores</p>
       <h1 ref={headingRef} tabIndex={-1} className="hg-h2 mt-2 outline-none">
         What&apos;s already working
       </h1>
-      <p className="hg-rise mt-8 text-[20px] font-medium leading-[30px] text-ink md:text-[22px] md:leading-[32px]">
+      <p className="hg-rise mt-8 max-w-[560px] text-[19px] leading-[30px] text-ink">
         {message}
       </p>
       <div className="hg-rise mt-10">
         <Button onClick={onNext}>
-          See your scores <span aria-hidden>→</span>
+          See your scores <Icon name="arrow-right" />
         </Button>
       </div>
     </section>
@@ -144,7 +145,7 @@ function CardsStage({
 
   return (
     <section className={`${isRecap ? "mt-10" : "mt-6"} flex flex-1 flex-col`}>
-      {isRecap ? <p className="hg-eyebrow">Before the scores</p> : null}
+      {isRecap ? <p className="hg-label">Before the scores</p> : null}
       <h1 ref={headingRef} tabIndex={-1} className={isRecap ? "hg-h2 mt-2 outline-none" : "sr-only"}>
         {isRecap ? label : "What's already working"}
       </h1>
@@ -161,16 +162,16 @@ function CardsStage({
           className="flex min-h-[420px] flex-1 cursor-pointer flex-col justify-center text-left outline-none"
           aria-label="Continue to your strengths"
         >
-          <p className="hg-eyebrow hg-swap">Your photos are in</p>
-          <p className="hg-swap mt-5 text-[30px] font-medium leading-[38px] text-ink md:text-[40px] md:leading-[48px]">
+          <p className="hg-label hg-swap">Your photos are in</p>
+          <p className="hg-swap mt-5 hg-h1 text-ink">
             We looked closely.
           </p>
           {introBeat >= 1 ? (
-            <p className="hg-swap mt-2 text-[30px] font-medium leading-[38px] text-brand md:text-[40px] md:leading-[48px]">
+            <p className="hg-swap mt-2 hg-h1 text-brand">
               Some of this is seriously good.
             </p>
           ) : (
-            <p aria-hidden className="mt-2 min-h-[38px] md:min-h-[48px]" />
+            <p aria-hidden className="mt-2 min-h-[42px] md:min-h-[56px]" />
           )}
         </button>
       ) : null}
@@ -197,7 +198,7 @@ function Dots({ index, total }: { index: number; total: number }) {
       {Array.from({ length: total }, (_, position) => (
         <span
           key={position}
-          className={`h-2 w-2 rounded-full transition-colors duration-300 ${
+          className={`h-3 w-2 rounded-[2px] transition-colors duration-300 ${
             position < index ? "bg-brand/60" : position === index ? "hg-pip bg-brand" : "bg-line"
           }`}
         />
@@ -233,16 +234,24 @@ function CardView({
         type="button"
         onClick={onNext}
         aria-label={last ? "See all strengths" : "Next strength"}
-        className="group relative mt-6 flex min-h-[340px] w-full cursor-pointer flex-col justify-center overflow-hidden rounded-card border border-brand/25 bg-surface px-6 py-10 text-left outline-none focus-visible:ring-2 focus-visible:ring-accent md:px-10"
+        className="group relative mt-6 flex min-h-[340px] w-full cursor-pointer flex-col justify-center overflow-hidden rounded-card bg-surface px-6 py-10 text-left outline-none focus-visible:ring-2 focus-visible:ring-accent md:px-10"
       >
         <span aria-hidden className="hg-glow pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-brand/25 blur-3xl" />
-        <span aria-hidden className="relative flex flex-col">
+        {card.regions.length > 0 ? (
+          <span aria-hidden className="hg-rise relative mb-6 block self-center md:absolute md:right-8 md:top-1/2 md:mb-0 md:-translate-y-1/2">
+            <BodyMap
+              fills={Object.fromEntries(card.regions.map((id) => [id, "strength" as const]))}
+              className="h-[200px] md:h-[210px]"
+            />
+          </span>
+        ) : null}
+        <span aria-hidden className={`relative flex flex-col ${card.regions.length > 0 ? "md:max-w-[250px]" : ""}`}>
           {card.tag ? (
             <span className="hg-pop self-start rounded-full bg-brand/15 px-3 py-1 text-[12px] font-medium leading-[18px] text-brand">
               {card.tag}
             </span>
           ) : null}
-          <span className="hg-pop mt-5 block text-[30px] font-semibold leading-[36px] tracking-tight text-ink [animation-delay:120ms] md:text-[40px] md:leading-[46px]">
+          <span className="hg-pop mt-5 hg-h1 block text-ink [animation-delay:120ms]">
             {card.title}
           </span>
           {card.detail ? (
@@ -265,7 +274,7 @@ function CardView({
           Show all at once
         </button>
         <Button onClick={onNext}>
-          {last ? "That's the list" : "Next"} <span aria-hidden>→</span>
+          {last ? "That's the list" : "Next"} <Icon name="arrow-right" />
         </Button>
       </div>
     </div>
@@ -280,10 +289,10 @@ function Recap({ cards, animate, onNext }: { cards: StrengthCard[]; animate: boo
         {cards.map((card, position) => (
           <li
             key={card.title}
-            className={`${animate ? "hg-rise" : ""} flex gap-4 rounded-card border border-line bg-surface px-5 py-4`}
+            className={`${animate ? "hg-rise" : ""} flex gap-4 rounded-card bg-surface px-5 py-4`}
             style={delay(position)}
           >
-            <span aria-hidden className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand/15 text-[12px] font-semibold text-brand">
+            <span aria-hidden className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] bg-brand/15 text-[13px] font-semibold text-brand">
               {position + 1}
             </span>
             <span className="flex min-w-0 flex-col">
@@ -299,7 +308,7 @@ function Recap({ cards, animate, onNext }: { cards: StrengthCard[]; animate: boo
         </p>
         <div>
           <Button onClick={onNext}>
-            Reveal my scores <span aria-hidden>→</span>
+            Reveal my scores <Icon name="arrow-right" />
           </Button>
         </div>
       </div>

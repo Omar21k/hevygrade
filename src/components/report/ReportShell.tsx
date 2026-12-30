@@ -16,33 +16,26 @@ const TABS = [
 function ReportTabs() {
   const pathname = usePathname();
   return (
-    <nav
-      aria-label="Report"
-      className="sticky top-0 z-20 border-b border-line bg-bg"
-    >
-      <div className="mx-auto max-w-[1120px] overflow-x-auto px-5 md:px-8">
-        <ul className="flex min-w-max gap-1 md:gap-6">
-          {TABS.map((tab) => {
-            const active = pathname === tab.href;
-            return (
-              <li key={tab.href} className="flex-1 md:flex-none">
-                <Link
-                  href={tab.href}
-                  aria-current={active ? "page" : undefined}
-                  className={`relative flex min-h-12 items-center justify-center whitespace-nowrap px-2 text-[15px] font-medium md:justify-start ${
-                    active ? "text-ink" : "text-ink-3 hover:text-ink-2"
-                  }`}
-                >
-                  {tab.label}
-                  {active ? (
-                    <span aria-hidden className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-accent" />
-                  ) : null}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
+    <nav aria-label="Report" className="order-3 w-full md:order-2 md:w-auto">
+      <ul className="flex md:gap-6">
+        {TABS.map((tab) => {
+          const active = pathname === tab.href;
+          return (
+            <li key={tab.href} className="flex-1 md:flex-none">
+              <Link
+                href={tab.href}
+                aria-current={active ? "page" : undefined}
+                className={`relative flex min-h-12 items-center justify-center whitespace-nowrap text-[15px] font-medium transition-colors md:min-h-16 ${
+                  active ? "text-ink" : "text-ink-3 hover:text-ink"
+                }`}
+              >
+                {tab.label}
+                {active ? <span aria-hidden className="absolute inset-x-0 bottom-0 h-[3px] bg-ink" /> : null}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
     </nav>
   );
 }
@@ -62,25 +55,29 @@ export function ReportShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
-      <header>
-        <div className="mx-auto flex max-w-[1120px] items-center justify-between gap-4 px-5 md:px-8">
-          <div className="flex items-center gap-3">
+      {/* On phones the wordmark row scrolls away and only the tabs stay. */}
+      <header className="sticky -top-12 z-20 border-b border-line bg-bg md:top-0">
+        <div className="mx-auto flex max-w-[1120px] flex-wrap items-center justify-between gap-x-10 px-5 md:flex-nowrap md:px-8">
+          <div className="order-1 flex h-12 items-center gap-3 md:h-16">
             <Wordmark />
             {hevy?.demo ? <DemoBadge /> : null}
             {hevy?.testPeriod ? <TestPeriodBadge period={hevy.testPeriod} /> : null}
           </div>
-          {hevy?.demo ? (
-            <p className="text-right text-[14px] leading-[22px] text-ink-3">Example routines, no workout history</p>
-          ) : hevy ? (
-            <p className="text-right text-[14px] leading-[22px] text-ink-3">
-              {hevy.workoutCount} workout{hevy.workoutCount === 1 ? "" : "s"}
-              {updated ? ` · ${updated}` : ""}
-            </p>
-          ) : null}
+          <ReportTabs />
+          <p
+            className={`order-2 text-right text-[14px] leading-[22px] text-ink-3 md:order-3 md:ml-auto ${
+              hevy?.testPeriod || hevy?.demo ? "hidden sm:block" : ""
+            }`}
+          >
+            {hevy?.demo
+              ? "Example routines, no workout history"
+              : hevy
+                ? `${hevy.workoutCount} workout${hevy.workoutCount === 1 ? "" : "s"}${updated ? ` · ${updated}` : ""}`
+                : null}
+          </p>
         </div>
       </header>
-      <ReportTabs />
-      <main className="mx-auto w-full max-w-[1120px] flex-1 px-5 pb-20 pt-8 md:px-8 md:pt-12">
+      <main className="mx-auto w-full max-w-[1120px] flex-1 px-5 pb-24 pt-8 md:px-8 md:pt-12">
         {report.status === "ready" && !needsPhotosStep ? (
           children
         ) : (

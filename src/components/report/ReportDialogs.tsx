@@ -1,6 +1,6 @@
 "use client";
 
-import { StatusLabel } from "@/components/ui";
+import { Blocks, StatusLabel, toneText } from "@/components/ui";
 import type { ReportData } from "@/report/ReportContext";
 import {
   focusRegions,
@@ -24,7 +24,7 @@ export function OverallExplanation({ data }: { data: ReportData }) {
   return (
     <div className="flex flex-col gap-5 text-[15px] leading-[24px]">
       <p className="flex items-baseline gap-3">
-        <span className="text-[32px] font-semibold leading-[40px] tabular-nums">{grade.overall.toFixed(1)}</span>
+        <span className={`hg-score ${toneText(scoreTone(grade.overall))}`}>{grade.overall.toFixed(1)}</span>
         <span className="text-ink-3">/ 10</span>
         <StatusLabel tone={scoreTone(grade.overall)}>{scoreStatus(grade.overall)}</StatusLabel>
       </p>
@@ -79,23 +79,26 @@ export function ScoreExplanation({ metric, data }: { metric: Metric; data: Repor
       <div>
         <p className="text-ink-2">{METRIC_PROMPT[metric]}</p>
         <p className="mt-2 flex items-baseline gap-3">
-          <span className="text-[32px] font-semibold leading-[40px] tabular-nums">{score.toFixed(1)}</span>
+          <span className={`hg-score ${toneText(scoreTone(score))}`}>{score.toFixed(1)}</span>
           <span className="text-ink-3">/ 10</span>
           <StatusLabel tone={scoreTone(score)}>{scoreStatus(score)}</StatusLabel>
         </p>
-        {story.projected ? <p className="text-[14px] text-ink-3">Projected, not observed.</p> : null}
-        {story.fullSplit ? <p className="text-[14px] text-ink-3">From what you logged.</p> : null}
+        <div className="mt-3">
+          <Blocks count={10} value={score} tone={scoreTone(score)} className="h-4" />
+        </div>
+        {story.projected ? <p className="mt-2 text-[14px] text-ink-3">Projected, not observed.</p> : null}
+        {story.fullSplit ? <p className="mt-2 text-[14px] text-ink-3">From what you logged.</p> : null}
       </div>
       <p className="text-ink">{story.takeaway}</p>
       {story.opportunity ? (
         <div>
-          <h3 className="hg-eyebrow">Main opportunity</h3>
+          <h3 className="font-semibold text-ink">Main opportunity</h3>
           <p className="mt-1 text-ink">{story.opportunity}</p>
         </div>
       ) : null}
       {findings.length > 0 ? (
         <div>
-          <h3 className="hg-eyebrow">What&apos;s behind it</h3>
+          <h3 className="font-semibold text-ink">What&apos;s behind it</h3>
           <ul className="mt-2 flex flex-col gap-3">
             {findings.map((finding) => (
               <li key={finding.id}>
@@ -107,11 +110,14 @@ export function ScoreExplanation({ metric, data }: { metric: Metric; data: Repor
         </div>
       ) : null}
       {story.fullSplit ? (
-        <div className="rounded-control bg-bg/60 px-4 py-3">
+        <div className="rounded-control bg-bg px-4 py-4">
           <h3 className="flex items-baseline justify-between gap-3 font-medium text-ink">
             Your full saved split
             <FullSplitScore score={story.fullSplit.score} />
           </h3>
+          <div className="mt-2">
+            <Blocks count={10} value={story.fullSplit.score} tone={scoreTone(story.fullSplit.score)} className="h-2" />
+          </div>
           <p className="mt-1 text-[14px] leading-[22px] text-ink-2">{story.fullSplit.summary}</p>
           {story.fullSplit.reasons.length > 0 ? (
             <ul className="mt-3 flex flex-col gap-2 text-[14px] leading-[22px]">
@@ -126,7 +132,7 @@ export function ScoreExplanation({ metric, data }: { metric: Metric; data: Repor
         </div>
       ) : null}
       <div>
-        <h3 className="hg-eyebrow">Evidence</h3>
+        <h3 className="font-semibold text-ink">Evidence</h3>
         <p className="mt-1 text-ink-2">{story.evidence}.</p>
         {contextual && Math.abs(baselineScore - score) >= 0.1 ? (
           <p className="mt-1 text-[14px] leading-[22px] text-ink-3">
@@ -135,11 +141,11 @@ export function ScoreExplanation({ metric, data }: { metric: Metric; data: Repor
         ) : null}
       </div>
       <div>
-        <h3 className="hg-eyebrow">How it works</h3>
+        <h3 className="font-semibold text-ink">How it works</h3>
         <p className="mt-1 text-ink-2">{story.how}</p>
       </div>
       <div>
-        <h3 className="hg-eyebrow">Limitations</h3>
+        <h3 className="font-semibold text-ink">Limitations</h3>
         <ul className="mt-1 flex list-disc flex-col gap-1 pl-5 text-ink-2">
           {story.limitations.map((item) => (
             <li key={item}>{item}</li>
@@ -152,6 +158,7 @@ export function ScoreExplanation({ metric, data }: { metric: Metric; data: Repor
 
 export function ReportDetailsPanel({ data }: { data: ReportData }) {
   const { details } = data;
+  const fromLogs = data.split.source === "logged";
   const rows: { label: string; value: string }[] = [
     {
       label: "Workout history",
@@ -207,7 +214,7 @@ export function ReportDetailsPanel({ data }: { data: ReportData }) {
       <section>
         <h3 className="font-medium text-ink">Effective sets</h3>
         <p className="mt-2 text-ink-2">
-          Each working set in your routines counts fully toward the muscle an exercise mainly trains (direct sets), and
+          Each working set {fromLogs ? "you log" : "in your routines"} counts fully toward the muscle an exercise mainly trains (direct sets), and
           partially toward muscles it also works (indirect sets). For example, a bench press set adds about 0.4 of a set
           to triceps. Warm-up sets don&apos;t count.
         </p>
@@ -224,7 +231,11 @@ export function ReportDetailsPanel({ data }: { data: ReportData }) {
       <section>
         <h3 className="font-medium text-ink">Known limitations</h3>
         <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-ink-2">
-          <li>Coverage and recovery read your saved routines, not week-to-week logs.</li>
+          <li>
+            {fromLogs
+              ? "Coverage and recovery average your recent logged weeks, so a week off lowers them."
+              : "With no logged workouts, scores assume you do each saved routine once a week."}
+          </li>
           <li>Growth signals are estimates from logged sets, not proof of muscle growth.</li>
           <li>Recovery is an estimate from training structure, not a readiness measurement.</li>
           {data.hevy.workoutsTruncated ? (

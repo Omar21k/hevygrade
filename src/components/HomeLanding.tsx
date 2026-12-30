@@ -1,13 +1,23 @@
 "use client";
 
+import { BodyMap, type MuscleFill } from "@/components/report/BodyMap";
+import { ButtonLink } from "@/components/ui";
 import { loadHevySession } from "@/hevy/session";
 import { useSessionReady } from "@/report/ReportContext";
 import { loadPhysique } from "@/report/state";
-import Link from "next/link";
+import type { RegionId } from "@/scoring";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 const LINE = "Are you leaving gains on the table?";
+
+/** Muscles that light up once the question lands: the usual ones people miss. */
+const TEASER: Partial<Record<RegionId, MuscleFill>> = {
+  chest_upper: "below-target",
+  delt_rear: "below-target",
+  hamstrings: "below-target",
+  calves: "below-target",
+};
 
 function prefersReducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -45,31 +55,35 @@ export function HomeLanding() {
   }, [done]);
 
   return (
-    <div className="flex min-h-full flex-1 flex-col bg-bg text-ink">
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col items-center justify-center px-6 py-20 text-center">
-        <p className="text-sm font-semibold tracking-[0.28em] text-brand">HEVYGRADE</p>
-        <h1
-          aria-label={LINE}
-          className="mt-10 min-h-[1.3em] text-4xl font-semibold leading-[1.15] tracking-tight sm:text-6xl"
-        >
-          <span aria-hidden>{shown}</span>
-          <span
-            aria-hidden
-            className={`ml-0.5 inline-block h-[0.92em] w-[3px] translate-y-[0.08em] bg-accent ${
-              done ? "motion-safe:animate-pulse" : ""
-            }`}
-          />
-        </h1>
-        {showButton ? (
-          <Link
-            href="/connect"
-            className="hg-rise mt-12 inline-flex min-h-12 items-center rounded-full bg-accent px-10 text-base font-semibold text-bg transition-colors hover:bg-accent-hover"
+    <div className="flex min-h-full flex-1 flex-col overflow-hidden bg-bg text-ink">
+      <main className="mx-auto grid w-full max-w-[1120px] flex-1 grid-cols-1 content-center items-center gap-10 px-5 py-10 md:px-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-16">
+        <div>
+          <p className="font-display text-[24px] font-bold tracking-[0.02em] text-brand">HEVYGRADE</p>
+          <h1
+            aria-label={LINE}
+            className="mt-6 max-w-[11ch] font-display text-[60px] font-bold leading-[0.95] sm:text-[88px] lg:text-[112px]"
           >
-            Find out
-          </Link>
-        ) : (
-          <div className="mt-12 h-12" aria-hidden />
-        )}
+            <span aria-hidden>{shown}</span>
+            {/* Absolutely placed: an inline box here would let a word break mid-type. */}
+            <span aria-hidden className="relative">
+              <span
+                className={`absolute bottom-[0.1em] left-[0.03em] h-[0.74em] w-[4px] bg-ink ${done ? "motion-safe:animate-pulse" : ""}`}
+              />
+            </span>
+            {/* The rest of the line holds its place, so nothing moves while it types. */}
+            <span aria-hidden className="invisible">
+              {LINE.slice(shown.length)}
+            </span>
+          </h1>
+          {showButton ? (
+            <ButtonLink href="/connect" className="hg-rise mt-10 min-h-14 px-10 text-[18px]">
+              Find out
+            </ButtonLink>
+          ) : (
+            <div className="mt-10 h-14" aria-hidden />
+          )}
+        </div>
+        <BodyMap fills={done ? TEASER : {}} className="h-[300px] sm:h-[420px] lg:h-[480px]" />
       </main>
     </div>
   );

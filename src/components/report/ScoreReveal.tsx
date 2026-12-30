@@ -1,7 +1,7 @@
 "use client";
 
 import { FullSplitScore } from "./ReportDialogs";
-import { Button, DemoBadge, TestPeriodBadge, StatusLabel, Wordmark } from "@/components/ui";
+import { Blocks, Button, DemoBadge, TestPeriodBadge, StatusLabel, Wordmark, Icon } from "@/components/ui";
 import { useReport } from "@/report/ReportContext";
 import { markRevealSeen } from "@/report/state";
 import {
@@ -81,8 +81,8 @@ function MetricStage({
 
   return (
     <section className="mt-10 flex flex-col items-center text-center">
-      <p className="hg-eyebrow">{METRIC_LABEL[metric]}</p>
-      <h1 ref={headingRef} tabIndex={-1} className="hg-h2 mt-2 outline-none">
+      <p className="hg-label">{METRIC_LABEL[metric]}</p>
+      <h1 ref={headingRef} tabIndex={-1} className="hg-h2 mt-1 outline-none">
         {METRIC_PROMPT[metric]}
       </h1>
       <div className="mt-8">
@@ -112,8 +112,8 @@ function MetricStage({
           ) : null}
           {story.opportunity ? (
             <div className="mt-6 w-full rounded-card bg-surface px-5 py-4 text-left">
-              <p className="hg-eyebrow">Main opportunity</p>
-              <p className="mt-1 text-ink">{story.opportunity}</p>
+              <p className="font-semibold text-ink">Main opportunity</p>
+              <p className="mt-1 text-ink-2">{story.opportunity}</p>
             </div>
           ) : null}
           <p className="mt-6 text-[14px] leading-[22px] text-ink-3">{story.evidence}</p>
@@ -156,11 +156,8 @@ function ScoreParts({ parts }: { parts: NonNullable<MetricStory["parts"]> }) {
               {part.score.toFixed(1)}
             </span>
           </div>
-          <div aria-hidden className="mt-2 h-1.5 rounded-full bg-line">
-            <div
-              className={`h-full rounded-full ${scoreTone(part.score) === "good" ? "bg-good" : "bg-warn"}`}
-              style={{ width: `${Math.max(0, Math.min(100, part.score * 10))}%` }}
-            />
+          <div className="mt-2">
+            <Blocks count={10} value={part.score} tone={scoreTone(part.score)} />
           </div>
           <p className="mt-2 text-[13px] leading-[20px] text-ink-3">{part.note}</p>
         </li>
@@ -217,7 +214,7 @@ export function ScoreReveal() {
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
-      <header className="border-b border-line/70">
+      <header className="border-b border-line">
         <div className="mx-auto flex max-w-[1120px] items-center justify-between gap-4 px-5 md:px-8">
           <div className="flex items-center gap-3">
             <Wordmark />
@@ -255,10 +252,10 @@ export function ScoreReveal() {
                   >
                     <span
                       aria-hidden
-                      className={`h-1 rounded-full transition-colors ${position <= index ? "bg-accent" : "bg-line"}`}
+                      className={`h-1.5 rounded-[2px] transition-colors ${position <= index ? "bg-ink" : "bg-line"}`}
                     />
                     <span
-                      className={`text-[12px] font-medium leading-[18px] ${step === stage ? "text-ink" : "text-ink-3"}`}
+                      className={`text-[13px] font-medium leading-[18px] ${step === stage ? "text-ink" : "text-ink-3"}`}
                     >
                       {STEP_LABEL[step]}
                     </span>
@@ -316,10 +313,10 @@ function ScoreActions({
     <div className="hg-rise mt-10 flex flex-col items-center gap-3">
       <div className="flex w-full items-center justify-center gap-3">
         <Button variant="secondary" onClick={onBack}>
-          <span aria-hidden>←</span> Back
+          <Icon name="arrow-left" /> Back
         </Button>
         <Button onClick={onNext}>
-          {last ? "See my next steps" : `Next: ${STEP_LABEL[STEPS[index + 1]]}`} <span aria-hidden>→</span>
+          {last ? "See my next steps" : `Next: ${STEP_LABEL[STEPS[index + 1]]}`} <Icon name="arrow-right" />
         </Button>
       </div>
       <p className="text-[14px] leading-[22px] text-ink-3">
@@ -339,8 +336,8 @@ function OverallStage({ grade, headingRef }: { grade: Grade; headingRef: RefObje
 
   return (
     <section className="mt-10 flex flex-col items-center text-center">
-      <p className="hg-eyebrow">Overall</p>
-      <h1 ref={headingRef} tabIndex={-1} className="hg-h2 mt-2 outline-none">
+      <p className="hg-label">Overall</p>
+      <h1 ref={headingRef} tabIndex={-1} className="hg-h2 mt-1 outline-none">
         So, where does your training land?
       </h1>
       <div className="mt-8">
@@ -348,7 +345,7 @@ function OverallStage({ grade, headingRef }: { grade: Grade; headingRef: RefObje
           <Thinker lines={THINKING.overall} duration={OVERALL_READ_MS} />
         ) : (
           <div className="hg-pop">
-            <ScoreRing score={overall} size={208} duration={OVERALL_COUNT_MS} />
+            <ScoreRing score={overall} size={240} duration={OVERALL_COUNT_MS} />
           </div>
         )}
       </div>
@@ -357,13 +354,13 @@ function OverallStage({ grade, headingRef }: { grade: Grade; headingRef: RefObje
           <div className="mt-3">
             <StatusLabel tone={scoreTone(overall)}>{scoreStatus(overall)}</StatusLabel>
           </div>
-          <p className="mt-6 max-w-[520px] text-[22px] font-medium leading-[32px] text-ink">{overviewHeadline(overall)}</p>
+          <p className="mt-6 max-w-[520px] hg-h2 text-ink">{overviewHeadline(overall)}</p>
           <ul className="mt-8 grid w-full grid-cols-3 gap-2">
             {METRICS.map((metric) => (
               <li key={metric} className="flex flex-col items-center gap-1 rounded-card bg-surface px-3 py-4">
                 <span className="text-[13px] font-medium text-ink-3">{METRIC_LABEL[metric]}</span>
                 <span
-                  className={`text-[22px] font-medium leading-none tabular-nums ${
+                  className={`hg-h2 tabular-nums ${
                     scoreTone(grade[metric].score) === "good" ? "text-good" : "text-warn"
                   }`}
                 >

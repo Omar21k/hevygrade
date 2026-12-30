@@ -1,8 +1,8 @@
 "use client";
 
-import { ACTIVE_ROUTINE_WEEKS } from "@/scoring";
+import { ChangeRows } from "./ChangeRows";
 import { EvidenceList } from "./Evidence";
-import { Button, TextLink } from "@/components/ui";
+import { Blocks, Button, Icon, TextLink } from "@/components/ui";
 import { requestReview } from "@/report/requestReview";
 import { useReadyReport } from "@/report/ReportContext";
 import {
@@ -10,90 +10,11 @@ import {
   METRIC_LABEL,
   METRICS,
   projectChanges,
-  type ComparisonRow,
+  scoreTone,
   type Recommendation,
 } from "@/report/view";
 import { useEffect, useId, useMemo, useState } from "react";
 import { recAnchor } from "./recAnchor";
-
-function Slot({ label, slot, empty }: { label: string; slot?: ComparisonRow["current"]; empty: string }) {
-  return (
-    <div className="min-w-0">
-      <p className="text-[12px] font-medium leading-[18px] text-ink-3">{label}</p>
-      <p className={`mt-0.5 ${slot ? "text-ink" : "text-ink-3"}`}>
-        {slot ? `${slot.name} · ${slot.sets} set${slot.sets === 1 ? "" : "s"}${slot.reps ? ` × ${slot.reps}` : ""}` : empty}
-      </p>
-    </div>
-  );
-}
-
-function ResumeComparison({ row, resume }: { row: ComparisonRow; resume: NonNullable<ComparisonRow["resume"]> }) {
-  return (
-    <div className="rounded-control bg-bg/60 px-4 py-3">
-      <p className="hg-eyebrow">{row.dayTitle}</p>
-      <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_1fr] sm:items-center sm:gap-4">
-        <div className="min-w-0">
-          <p className="text-[12px] font-medium leading-[18px] text-ink-3">Logged</p>
-          <p className="mt-0.5 text-ink-3">Not in the last {ACTIVE_ROUTINE_WEEKS} weeks</p>
-        </div>
-        <span aria-hidden className="hidden text-ink-3 sm:block">
-          →
-        </span>
-        <div className="min-w-0">
-          <p className="text-[12px] font-medium leading-[18px] text-ink-3">Suggested</p>
-          <p className="mt-0.5 text-ink">Once a week, as saved in Hevy</p>
-        </div>
-      </div>
-      {resume.exercises.length > 0 ? (
-        <p className="mt-2 text-[13px] leading-[20px] text-ink-3">{resume.exercises.join(" · ")}</p>
-      ) : null}
-    </div>
-  );
-}
-
-function OrderComparison({ row, order }: { row: ComparisonRow; order: NonNullable<ComparisonRow["order"]> }) {
-  const lists = [
-    { label: "Current order", names: order.from },
-    { label: "Suggested order", names: order.to },
-  ];
-  return (
-    <div className="rounded-control bg-bg/60 px-4 py-3">
-      <p className="hg-eyebrow">{row.dayTitle}</p>
-      <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-6">
-        {lists.map(({ label, names }) => (
-          <div key={label} className="min-w-0">
-            <p className="text-[12px] font-medium leading-[18px] text-ink-3">{label}</p>
-            <ol className="mt-0.5 list-inside list-decimal text-[15px] leading-[24px]">
-              {names.map((name, index) => (
-                <li key={name} className={order.from[index] === order.to[index] ? "text-ink-3" : "text-ink"}>
-                  {name}
-                </li>
-              ))}
-            </ol>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function Comparison({ row }: { row: ComparisonRow }) {
-  if (row.order) return <OrderComparison row={row} order={row.order} />;
-  if (row.resume) return <ResumeComparison row={row} resume={row.resume} />;
-  const moved = row.toDayTitle !== undefined;
-  return (
-    <div className="rounded-control bg-bg/60 px-4 py-3">
-      <p className="hg-eyebrow">{moved ? `${row.dayTitle} → ${row.toDayTitle}` : row.dayTitle}</p>
-      <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_1fr] sm:items-center sm:gap-4">
-        <Slot label="Current" slot={row.current} empty="Nothing here yet" />
-        <span aria-hidden className="hidden text-ink-3 sm:block">
-          →
-        </span>
-        <Slot label="Suggested" slot={row.suggested} empty="Removed" />
-      </div>
-    </div>
-  );
-}
 
 const ORIGIN_LABEL: Record<NonNullable<Recommendation["origin"]>, string> = {
   kept: "Rules, kept by Claude",
@@ -111,8 +32,8 @@ function ReviewPanel() {
   if (reviewStatus.state === "reviewed") {
     const { summary, dropped, rejected } = reviewStatus;
     return (
-      <section aria-labelledby="claude-review" className="rounded-card border border-line bg-surface p-5 md:p-6">
-        <h2 id="claude-review" className="hg-eyebrow">
+      <section aria-labelledby="claude-review" className="rounded-card bg-surface p-5 md:p-7">
+        <h2 id="claude-review" className="hg-h2">
           Claude&apos;s review
         </h2>
         <p className="mt-2 max-w-[720px] text-ink">{summary}</p>
@@ -159,7 +80,7 @@ function ReviewPanel() {
   }
 
   return (
-    <section className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-line bg-surface p-5 md:p-6">
+    <section className="flex flex-wrap items-center justify-between gap-4 rounded-card bg-surface p-5 md:p-7">
       <div className="max-w-[560px]">
         <p className="text-ink">These come from fixed rules, not yet reviewed for you.</p>
         <p className="mt-1 text-[14px] leading-[22px] text-ink-3">
@@ -203,7 +124,7 @@ function RecommendationCard({
     <article
       id={recAnchor(rec.id)}
       tabIndex={-1}
-      className={`scroll-mt-20 rounded-card border bg-surface outline-none ${selected ? "border-accent/60" : "border-line"}`}
+      className={`scroll-mt-20 rounded-card border bg-surface outline-none ${selected ? "border-accent" : "border-transparent"}`}
     >
       <h2>
         <button
@@ -211,37 +132,39 @@ function RecommendationCard({
           onClick={onToggle}
           aria-expanded={expanded}
           aria-controls={panelId}
-          className="flex min-h-14 w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 px-5 py-4 text-left md:px-6"
+          className="group flex min-h-14 w-full items-center gap-4 rounded-card px-5 py-5 text-left transition-colors hover:bg-raised md:px-7"
         >
-          <span className="flex gap-3 text-[17px] font-semibold leading-[26px] text-ink">
-            <span className="tabular-nums text-ink-3">{String(position + 1).padStart(2, "0")}</span>
-            {rec.headline}
+          <span className="min-w-0 flex-1">
+            <span className="hg-h3 block text-ink">{rec.headline}</span>
+            <span className="mt-1 flex flex-wrap items-center gap-x-4 text-[14px] font-normal leading-[22px]">
+              {selected ? (
+                <span className="inline-flex items-center gap-1.5 font-medium text-accent">
+                  <Icon name="check" className="h-4 w-4" /> In your plan
+                </span>
+              ) : position === 0 ? (
+                <span className="font-medium text-accent">Start here</span>
+              ) : null}
+              <span className="text-ink-2">{effectLabel(rec)}</span>
+              {rec.origin ? <span className="text-ink-3">{ORIGIN_LABEL[rec.origin]}</span> : null}
+            </span>
           </span>
-          <span className="flex items-center gap-3 text-[14px] font-normal">
-            {rec.origin ? <span className="text-ink-3">{ORIGIN_LABEL[rec.origin]}</span> : null}
-            {selected ? <span className="text-accent">✓ In your plan</span> : null}
-            {position === 0 && !selected ? (
-              <span className="rounded-full bg-accent/15 px-2.5 py-0.5 text-[12px] font-medium leading-[18px] text-accent">
-                Start here
-              </span>
-            ) : null}
-            <span className="text-ink-3">{expanded ? "Hide" : "Details"}</span>
-          </span>
+          <Icon
+            name="chevron-down"
+            className={`text-ink-3 transition-transform duration-200 group-hover:text-ink motion-reduce:transition-none ${expanded ? "rotate-180" : ""}`}
+          />
         </button>
       </h2>
-      <div id={panelId} hidden={!expanded} className="border-t border-line px-5 pb-5 pt-4 md:px-6">
+      <div id={panelId} hidden={!expanded} className="px-5 pb-6 pt-1 md:px-7 md:pb-7">
         <p className="text-ink">{rec.action}.</p>
         <p className="mt-1 text-[14px] leading-[22px] text-ink-3">
-          {rec.sessionImpact} · {effectLabel(rec)}
+          {rec.sessionImpact}
         </p>
-        <div className="mt-4 flex flex-col gap-2">
-          {rec.rows.map((row, index) => (
-            <Comparison key={`${row.dayTitle}-${index}`} row={row} />
-          ))}
+        <div className="mt-5">
+          <ChangeRows rows={rec.rows} />
         </div>
         {rec.evidence.length > 0 ? (
           <div className="mt-5">
-            <h3 className="text-[14px] font-medium text-ink">The numbers behind it</h3>
+            <h3 className="font-semibold text-ink">The numbers behind it</h3>
             <div className="mt-2">
               <EvidenceList items={rec.evidence} />
             </div>
@@ -249,11 +172,11 @@ function RecommendationCard({
         ) : null}
         <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
           <div>
-            <h3 className="text-[14px] font-medium text-ink">Why this helps</h3>
+            <h3 className="font-semibold text-ink">Why this helps</h3>
             <p className="mt-1 text-[15px] leading-[24px] text-ink-2">{rec.why}</p>
           </div>
           <div>
-            <h3 className="text-[14px] font-medium text-ink">Trade-off</h3>
+            <h3 className="font-semibold text-ink">Trade-off</h3>
             <p className="mt-1 text-[15px] leading-[24px] text-ink-2">{rec.tradeOff}</p>
           </div>
         </div>
@@ -341,7 +264,7 @@ export function PlanView() {
           <ReviewPanel />
         </div>
         <TextLink href="/report/regions" className="mt-4">
-          Review your muscle regions <span aria-hidden>→</span>
+          Review your muscle regions <Icon name="arrow-right" />
         </TextLink>
       </div>
     );
@@ -351,8 +274,8 @@ export function PlanView() {
     <div className="flex flex-col gap-8">
       <section>
         <h1 className="hg-h1">Small changes. Clear priorities.</h1>
-        <p className="mt-3 max-w-[640px] text-ink-2">Start with one change and review how it fits your training.</p>
-        <p className="mt-3 text-[14px] leading-[22px] text-ink-3">
+        <p className="mt-4 max-w-[640px] text-[17px] leading-[27px] text-ink-2">Start with one change and review how it fits your training.</p>
+        <p className="mt-1 text-[15px] leading-[24px] text-ink-3">
           This plan does not modify your Hevy routines. Make the changes in Hevy when you&apos;re ready.
         </p>
       </section>
@@ -383,7 +306,7 @@ export function PlanView() {
           {dismissed.map((rec) => (
             <div
               key={rec.id}
-              className="flex min-h-12 items-center justify-between gap-4 rounded-control border border-dashed border-line px-4 text-[14px] text-ink-3"
+              className="flex min-h-12 items-center justify-between gap-4 rounded-control bg-surface px-4 text-[14px] text-ink-3"
             >
               <span>
                 Dismissed: <span className="text-ink-2">{rec.headline}</span>
@@ -403,10 +326,10 @@ export function PlanView() {
         </section>
       ) : null}
 
-      <section aria-labelledby="selected-plan" className="rounded-card bg-surface p-5 md:p-6">
+      <section aria-labelledby="selected-plan" className="rounded-card bg-surface p-5 md:p-7">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 id="selected-plan" className="hg-eyebrow">
+            <h2 id="selected-plan" className="hg-h2">
               My selected changes
             </h2>
             <p className="mt-1 text-ink" aria-live="polite">
@@ -426,17 +349,28 @@ export function PlanView() {
         {projection ? (
           <div className="mt-4">
             <p className="text-[14px] leading-[22px] text-ink-3">Estimated with these changes</p>
-            <dl className="mt-2 grid grid-cols-3 gap-3">
-              {METRICS.map((metric) => (
-                <div key={metric}>
-                  <dt className="text-[12px] leading-[18px] text-ink-3">{METRIC_LABEL[metric]}</dt>
-                  <dd className="tabular-nums text-ink-2">
-                    {grade[metric].score.toFixed(1)} <span aria-hidden>→</span>
-                    <span className="sr-only">to</span>{" "}
-                    <span className="font-semibold text-ink">{projection[metric].toFixed(1)}</span>
-                  </dd>
-                </div>
-              ))}
+            <dl className="mt-3 grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-3">
+              {METRICS.map((metric) => {
+                const before = grade[metric].score.toFixed(1);
+                const after = projection[metric].toFixed(1);
+                return (
+                  <div key={metric} className="grid grid-cols-[1fr_auto] items-baseline gap-y-1.5">
+                    <dt className="text-ink-2">{METRIC_LABEL[metric]}</dt>
+                    <dd className="flex items-center gap-1.5 text-[15px] tabular-nums text-ink-3">
+                      {before === after ? null : (
+                        <>
+                          {before} <Icon name="arrow-right" className="h-3.5 w-3.5" />
+                          <span className="sr-only">to</span>
+                        </>
+                      )}
+                      <span className="hg-h3 text-ink">{after}</span>
+                    </dd>
+                    <dd className="col-span-2" aria-hidden>
+                      <Blocks count={10} value={projection[metric]} tone={scoreTone(projection[metric])} />
+                    </dd>
+                  </div>
+                );
+              })}
             </dl>
           </div>
         ) : null}

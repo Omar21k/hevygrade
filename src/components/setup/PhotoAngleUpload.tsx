@@ -74,7 +74,7 @@ function Thumbnail({ file }: { file: File }) {
 
   // Blob URLs can't go through next/image optimization.
   // eslint-disable-next-line @next/next/no-img-element
-  return <img ref={ref} alt="" className="h-40 w-full rounded-control object-contain" />;
+  return <img ref={ref} alt="" className="h-56 w-full rounded-control object-contain" />;
 }
 
 export function PhotoAngleUpload({
@@ -135,7 +135,7 @@ export function PhotoAngleUpload({
         void take(event.dataTransfer.files[0]);
       }}
       className={`flex flex-col rounded-card border p-4 transition-colors ${
-        over ? "border-accent bg-accent/10" : error ? "border-bad/60 bg-surface" : "border-line bg-surface"
+        over ? "border-accent bg-accent/10" : error ? "border-bad/60 bg-surface" : "border-transparent bg-surface"
       }`}
     >
       <p id={labelId} className="text-[14px] font-medium leading-[22px] text-ink">
@@ -143,7 +143,7 @@ export function PhotoAngleUpload({
         {file ? <span className="sr-only"> photo added</span> : null}
       </p>
 
-      <div className="mt-3 flex h-40 items-center justify-center">
+      <div className="mt-3 flex h-56 items-center justify-center">
         {busy ? <Spinner className="text-ink-3" /> : file ? <Thumbnail file={file} /> : <PoseFigure view={view} />}
       </div>
 
@@ -195,7 +195,7 @@ export function PhotoAngleUpload({
           className={buttonClass("secondary", "mt-3 w-full text-[14px]")}
           aria-label={`Add ${view} photo`}
         >
-          {busy ? "Preparing…" : "+ Add photo"}
+          {busy ? "Preparing…" : "Add photo"}
         </button>
       )}
 

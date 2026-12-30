@@ -34,7 +34,7 @@ export function HowItWorksContent() {
       <dl className="flex flex-col gap-4">
         <div>
           <dt className="font-medium text-ink">Coverage</dt>
-          <dd>How well the sets in your routines cover the muscles you want to prioritize.</dd>
+          <dd>How well the sets you log cover the muscles you want to prioritize, plus how balanced you look if you add photos.</dd>
         </div>
         <div>
           <dt className="font-medium text-ink">Growth</dt>

@@ -1,6 +1,6 @@
 "use client";
 
-import { DemoBadge, Wordmark } from "@/components/ui";
+import { DemoBadge, Icon, Wordmark } from "@/components/ui";
 import type { ReactNode } from "react";
 
 const STEPS = ["Connect", "Photos", "Results"] as const;
@@ -18,15 +18,15 @@ export function SetupProgress({ current }: { current: 1 | 2 | 3 }) {
               {index > 0 ? <span aria-hidden className="h-px w-6 bg-line sm:w-10" /> : null}
               <span
                 aria-hidden
-                className={`flex h-6 w-6 items-center justify-center rounded-full text-[12px] font-semibold ${
+                className={`flex h-6 w-6 items-center justify-center rounded-[4px] text-[13px] font-semibold ${
                   done
                     ? "bg-good/15 text-good"
                     : active
-                      ? "bg-accent text-bg"
+                      ? "bg-ink text-bg"
                       : "border border-line text-ink-3"
                 }`}
               >
-                {done ? "✓" : step}
+                {done ? <Icon name="check" className="h-3.5 w-3.5" /> : step}
               </span>
               <span className={active ? "font-medium text-ink" : done ? "text-ink-2" : "text-ink-3"}>
                 {label}
@@ -51,7 +51,7 @@ export function SetupShell({
 }) {
   return (
     <div className="flex min-h-full flex-1 flex-col">
-      <header className="border-b border-line/70">
+      <header className="border-b border-line">
         <div className="mx-auto flex max-w-[1120px] items-center justify-between gap-4 px-5 md:px-8">
           <div className="flex items-center gap-3">
             <Wordmark />

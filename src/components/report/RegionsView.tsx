@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, StatusLabel, TextLink, type StatusTone } from "@/components/ui";
+import { Blocks, Button, Icon, StatusLabel, TextLink } from "@/components/ui";
 import { useReadyReport } from "@/report/ReportContext";
 import {
   BODY_AREAS,
@@ -16,8 +16,9 @@ import {
 import { targetsFor, type RegionId, type RegionPriority } from "@/scoring";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { BodyMap, BodyMapLegend } from "./BodyMap";
 import { recAnchor } from "./recAnchor";
-import { VolumeRangeBar } from "./VolumeRangeBar";
+import { countStatuses, formatSets, statusTone } from "./regionDisplay";
 
 type Filter = "all" | Exclude<RegionStatus, "insufficient-data">;
 type Grouping = "status" | "area";
@@ -37,16 +38,6 @@ const STATUS_GROUPS: { status: RegionStatus; label: string }[] = [
 ];
 
 const GOALS: Goal[] = ["auto", "lagging", "maintain", "overdeveloped"];
-
-function statusTone(status: RegionStatus): StatusTone {
-  if (status === "on-track") return "good";
-  if (status === "insufficient-data") return "muted";
-  return "warn";
-}
-
-function formatSets(value: number): string {
-  return Number.isInteger(value) ? String(value) : value.toFixed(1);
-}
 
 function GoalEditor({
   row,
@@ -125,6 +116,7 @@ function GoalEditor({
 
 function RegionDetails({
   row,
+  fromLogs,
   photoPriority,
   hasOverride,
   draft,
@@ -132,6 +124,8 @@ function RegionDetails({
   onApply,
 }: {
   row: RegionView;
+  /** Sets counted from logged workouts rather than saved routines. */
+  fromLogs: boolean;
   photoPriority?: RegionPriority;
   hasOverride: boolean;
   draft: Goal | undefined;
@@ -140,11 +134,8 @@ function RegionDetails({
 }) {
   const recId = row.recommendationIds[0];
   return (
-    <div className="grid grid-cols-1 gap-6 px-5 pb-6 pt-2 md:grid-cols-2 md:px-6">
-      <div className="rounded-control bg-raised px-4 py-3 md:col-span-2">
-        <p className="hg-eyebrow">Photos + training</p>
-        <p className="mt-1 text-ink">{row.assessment}</p>
-      </div>
+    <div className="grid grid-cols-1 gap-6 px-5 pb-6 pt-1 md:grid-cols-2 md:px-6">
+      <p className="max-w-[640px] text-[17px] leading-[27px] text-ink md:col-span-2">{row.assessment}</p>
       <div className="flex flex-col gap-4">
         <GoalEditor
           row={row}
@@ -176,9 +167,9 @@ function RegionDetails({
 
       <div className="flex flex-col gap-4">
         <div>
-          <p className="hg-eyebrow">Contributing exercises</p>
+          <p className="text-[14px] font-medium leading-[22px] text-ink">Contributing exercises</p>
           {row.contributions.length === 0 ? (
-            <p className="mt-1 text-[14px] leading-[22px] text-ink-2">Nothing in your routines trains this region.</p>
+            <p className="mt-1 text-[14px] leading-[22px] text-ink-2">{fromLogs ? "Nothing you've logged lately trains this region." : "Nothing in your routines trains this region."}</p>
           ) : (
             <ul className="mt-1 divide-y divide-line/70">
               {row.contributions.slice(0, 6).map((item) => (
@@ -201,7 +192,7 @@ function RegionDetails({
           <div>
             <p className="text-[14px] font-medium leading-[22px] text-ink">Suggested next step</p>
             <TextLink href={`/report/plan#${recAnchor(recId)}`} className="text-[14px]">
-              View recommendation <span aria-hidden>→</span>
+              View recommendation <Icon name="arrow-right" />
             </TextLink>
           </div>
         ) : null}
@@ -211,8 +202,8 @@ function RegionDetails({
           </summary>
           <p className="text-ink-2">
             A working set counts fully toward the muscle an exercise mainly trains (direct) and partially toward muscles
-            it also works (indirect, for example about 0.4 of a set to triceps from bench press). Sets come from your saved
-            routines.
+            it also works (indirect, for example about 0.4 of a set to triceps from bench press). Sets come from{" "}
+            {fromLogs ? "your logged workouts" : "your saved routines"}.
           </p>
         </details>
       </div>
@@ -225,7 +216,9 @@ function RegionRow({
   axisMax,
   open,
   onToggle,
-  focusOnMount,
+  onHover,
+  highlighted,
+  focusSignal,
   unsaved,
   children,
 }: {
@@ -233,7 +226,10 @@ function RegionRow({
   axisMax: number;
   open: boolean;
   onToggle: () => void;
-  focusOnMount: boolean;
+  onHover: (id: RegionId | null) => void;
+  highlighted: boolean;
+  /** Scrolls to and focuses this row whenever it changes to a new non-zero value. */
+  focusSignal: number;
   unsaved: boolean;
   children: React.ReactNode;
 }) {
@@ -241,51 +237,57 @@ function RegionRow({
   const panelId = useId();
 
   useEffect(() => {
-    if (!focusOnMount) return;
+    if (!focusSignal) return;
     buttonRef.current?.scrollIntoView({ block: "center" });
     buttonRef.current?.focus({ preventScroll: true });
-  }, [focusOnMount]);
+  }, [focusSignal]);
 
   return (
-    <li className={open ? "bg-surface" : ""}>
+    <li>
       <button
         ref={buttonRef}
         type="button"
         onClick={onToggle}
+        onPointerEnter={() => onHover(row.id)}
+        onPointerLeave={() => onHover(null)}
+        onFocus={() => onHover(row.id)}
+        onBlur={() => onHover(null)}
         aria-expanded={open}
         aria-controls={panelId}
-        className="grid min-h-14 w-full grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 px-5 py-3 text-left hover:bg-surface md:grid-cols-[minmax(140px,1fr)_minmax(160px,2fr)_170px_130px_16px] md:px-6"
+        className={`flex w-full items-center gap-4 px-5 py-4 text-left transition-colors md:px-6 ${highlighted ? "bg-raised" : ""}`}
       >
-        <span className="col-start-1 row-start-1 min-w-0 font-medium text-ink">
-          {row.name}
-          {row.priority === "lagging" || unsaved ? (
-            <span className="flex gap-2 text-[12px] font-normal leading-4">
-              {row.priority === "lagging" ? <span className="text-ink-3">Priority</span> : null}
-              {unsaved ? <span className="text-accent">Unsaved goal</span> : null}
+        <span className="grid min-w-0 flex-1 grid-cols-[1fr_auto] items-center gap-x-6 gap-y-2.5 md:grid-cols-[150px_1fr]">
+          <span className="min-w-0 md:row-span-2">
+            <span className="block text-[17px] font-semibold leading-[24px] text-ink">{row.name}</span>
+            {row.priority === "lagging" || unsaved ? (
+              <span className="flex gap-2 text-[13px] leading-[18px]">
+                {row.priority === "lagging" ? <span className="text-ink-3">Priority</span> : null}
+                {unsaved ? <span className="text-accent">Unsaved goal</span> : null}
+              </span>
+            ) : null}
+          </span>
+          <span className="col-span-2 row-start-2 md:col-span-1 md:col-start-2 md:row-start-1">
+            <Blocks
+              count={axisMax}
+              value={row.effectiveSets}
+              band={{ min: row.targetMin, max: row.targetMax }}
+              tone={statusTone(row.status)}
+            />
+          </span>
+          <span className="contents md:flex md:items-baseline md:justify-between md:gap-4">
+            <span className="col-span-2 row-start-3 text-[14px] leading-[22px] tabular-nums text-ink-3">
+              <span className="font-medium text-ink">{formatSets(row.effectiveSets)}</span> sets a week, target{" "}
+              {row.targetMin}–{row.targetMax}
             </span>
-          ) : null}
+            <span className="col-start-2 row-start-1">
+              <StatusLabel tone={statusTone(row.status)}>{STATUS_LABEL[row.status]}</StatusLabel>
+            </span>
+          </span>
         </span>
-        <span className="col-span-2 row-start-2 md:col-span-1 md:col-start-2 md:row-start-1">
-          <VolumeRangeBar
-            value={row.effectiveSets}
-            min={row.targetMin}
-            max={row.targetMax}
-            axisMax={axisMax}
-            status={row.status}
-          />
-        </span>
-        <span className="col-span-2 row-start-3 text-[14px] tabular-nums text-ink-2 md:col-span-1 md:col-start-3 md:row-start-1">
-          {formatSets(row.effectiveSets)} sets · target {row.targetMin}–{row.targetMax}
-        </span>
-        <span className="col-start-2 row-start-1 md:col-start-4">
-          <StatusLabel tone={statusTone(row.status)}>{STATUS_LABEL[row.status]}</StatusLabel>
-        </span>
-        <span
-          aria-hidden
-          className={`hidden text-ink-3 transition-transform md:col-start-5 md:row-start-1 md:block ${open ? "rotate-90" : ""}`}
-        >
-          ›
-        </span>
+        <Icon
+          name="chevron-down"
+          className={`text-ink-3 transition-transform duration-200 motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
+        />
       </button>
       <div id={panelId} hidden={!open}>
         {open ? children : null}
@@ -295,7 +297,7 @@ function RegionRow({
 }
 
 export function RegionsView() {
-  const { regions, physique, overrides, setGoal } = useReadyReport();
+  const { regions, physique, overrides, setGoal, split } = useReadyReport();
   const params = useSearchParams();
   const deepLink = params.get("open") as RegionId | null;
   const [filter, setFilter] = useState<Filter>("all");
@@ -308,15 +310,13 @@ export function RegionsView() {
   const groupId = useId();
   const axisMax = volumeAxisMax(regions);
 
-  const counts = useMemo(
-    () => ({
-      all: regions.length,
-      "below-target": regions.filter((row) => row.status === "below-target").length,
-      "on-track": regions.filter((row) => row.status === "on-track").length,
-      "above-target": regions.filter((row) => row.status === "above-target").length,
-    }),
-    [regions],
+  const [hovered, setHovered] = useState<RegionId | null>(null);
+  const [picked, setPicked] = useState<{ id: RegionId; signal: number } | null>(() =>
+    deepLink ? { id: deepLink, signal: 1 } : null,
   );
+
+  const counts = useMemo(() => countStatuses(regions), [regions]);
+  const fills = useMemo(() => Object.fromEntries(regions.map((row) => [row.id, row.status])), [regions]);
 
   const matches = regions
     .filter((row) => filter === "all" || row.status === filter)
@@ -340,6 +340,14 @@ export function RegionsView() {
     });
   }
 
+  /** From the figure: make sure the row is listed, open it and move there. */
+  function pick(id: RegionId) {
+    setFilter("all");
+    setQuery("");
+    setOpen((current) => new Set(current).add(id));
+    setPicked((current) => ({ id, signal: (current?.signal ?? 0) + 1 }));
+  }
+
   function apply(row: RegionView, goal: Goal): boolean {
     try {
       setGoal(row.id, goal);
@@ -357,11 +365,23 @@ export function RegionsView() {
   }
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-14">
       <section>
         <h1 className="hg-h1">Muscle regions</h1>
-        <p className="mt-3 max-w-[640px] text-ink-2">See where your weekly training aligns with your priorities.</p>
+        <p className="mt-4 max-w-[560px] text-[17px] leading-[27px] text-ink-2">
+          One block is one weekly set. The line underneath marks that muscle&apos;s target.
+        </p>
       </section>
+
+      <aside className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+        <div className="flex flex-col items-center gap-4 lg:sticky lg:top-24">
+          <BodyMap fills={fills} active={hovered} onPick={pick} onHover={setHovered} className="h-[300px] sm:h-[340px] lg:h-[305px]" />
+          <BodyMapLegend counts={counts} />
+          <p className="text-[14px] leading-[22px] text-ink-3">Pick a muscle to open it.</p>
+        </div>
+      </aside>
+
+      <div className="flex min-w-0 flex-col gap-8">
 
       <section aria-label="Filter regions" className="flex flex-col gap-4">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Status filter">
@@ -371,20 +391,18 @@ export function RegionsView() {
               type="button"
               aria-pressed={filter === item.id}
               onClick={() => setFilter(item.id)}
-              className={`min-h-11 rounded-full border px-4 text-[14px] font-medium transition-colors ${
-                filter === item.id
-                  ? "border-accent bg-accent/15 text-ink"
-                  : "border-line text-ink-2 hover:border-ink-3 hover:text-ink"
+              className={`min-h-11 rounded-control px-4 text-[14px] font-medium transition-colors ${
+                filter === item.id ? "bg-ink text-bg" : "bg-surface text-ink-2 hover:bg-raised hover:text-ink"
               }`}
             >
               {item.label}
-              {item.id !== "all" ? <span className="ml-1.5 tabular-nums text-ink-3">{counts[item.id]}</span> : null}
+              {item.id !== "all" ? <span className="ml-1.5 tabular-nums opacity-70">{counts[item.id]}</span> : null}
             </button>
           ))}
         </div>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div className="flex w-full max-w-[360px] flex-col gap-1">
-            <label htmlFor={searchId} className="text-[12px] font-medium leading-[18px] text-ink-3">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="flex min-w-[180px] max-w-[320px] flex-1 flex-col gap-1">
+            <label htmlFor={searchId} className="text-[13px] font-medium leading-[20px] text-ink-3">
               Search regions
             </label>
             <input
@@ -393,12 +411,12 @@ export function RegionsView() {
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="e.g. delts"
-              className="min-h-11 rounded-control border border-line bg-surface px-3 text-[15px] text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none"
+              className="min-h-11 rounded-control border border-line bg-surface px-3 text-[15px] text-ink placeholder:text-ink-3"
             />
           </div>
           <div className="flex items-end gap-4">
             <div className="flex flex-col gap-1">
-              <label htmlFor={groupId} className="text-[12px] font-medium leading-[18px] text-ink-3">
+              <label htmlFor={groupId} className="text-[13px] font-medium leading-[20px] text-ink-3">
                 Group by
               </label>
               <select
@@ -443,7 +461,7 @@ export function RegionsView() {
       ) : null}
 
       {matches.length === 0 ? (
-        <div className="rounded-card border border-line bg-surface px-5 py-6 text-center">
+        <div className="rounded-card bg-surface px-5 py-6 text-center">
           <p className="text-ink">No regions match these filters.</p>
           <Button
             variant="secondary"
@@ -462,14 +480,8 @@ export function RegionsView() {
             .filter((group) => group.rows.length > 0)
             .map((group) => (
               <section key={group.label} aria-label={group.label}>
-                <div className="hidden grid-cols-[minmax(140px,1fr)_minmax(160px,2fr)_170px_130px_16px] gap-x-4 px-6 pb-2 md:grid">
-                  <h2 className="hg-eyebrow">{group.label}</h2>
-                  <span className="hg-eyebrow">Weekly effective sets</span>
-                  <span />
-                  <span className="hg-eyebrow">Status</span>
-                </div>
-                <h2 className="hg-eyebrow pb-2 md:hidden">{group.label}</h2>
-                <ul className="divide-y divide-line overflow-hidden rounded-card border border-line">
+                <h2 className="hg-h2 pb-3">{group.label}</h2>
+                <ul className="divide-y divide-line overflow-hidden rounded-card bg-surface">
                   {group.rows.map((row) => (
                     <RegionRow
                       key={row.id}
@@ -477,11 +489,14 @@ export function RegionsView() {
                       axisMax={axisMax}
                       open={open.has(row.id)}
                       onToggle={() => toggle(row.id)}
-                      focusOnMount={row.id === deepLink}
+                      onHover={setHovered}
+                      highlighted={hovered === row.id}
+                      focusSignal={picked?.id === row.id ? picked.signal : 0}
                       unsaved={drafts[row.id] !== undefined}
                     >
                       <RegionDetails
                         row={row}
+                        fromLogs={split.source === "logged"}
                         photoPriority={physique?.lagMap[row.id]}
                         hasOverride={overrides[row.id] !== undefined}
                         draft={drafts[row.id]}
@@ -507,6 +522,7 @@ export function RegionsView() {
         Showing {matches.length} of {regions.length} regions. Targets are estimates informed by your selected priorities.
         Smaller regions you don&apos;t train and haven&apos;t prioritized aren&apos;t listed.
       </p>
+      </div>
     </div>
   );
 }

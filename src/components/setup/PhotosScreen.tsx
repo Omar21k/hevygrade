@@ -1,7 +1,7 @@
 "use client";
 
 import { PhotoHandlingCopy } from "@/components/HowItWorks";
-import { Button } from "@/components/ui";
+import { Button, Icon } from "@/components/ui";
 import { loadHevySession } from "@/hevy/session";
 import { subscribeSession } from "@/lib/sessionStore";
 import { peekPendingPhotos, stashPendingPhotos } from "@/physique/pendingAnalysis";
@@ -61,15 +61,15 @@ export function PhotosScreen() {
       <SetupProgress current={2} />
 
       <h1 className="hg-h1 mt-10">Add context with photos</h1>
-      <p className="mt-4 max-w-[560px] text-ink-2">
+      <p className="mt-4 max-w-[560px] text-[17px] leading-[27px] text-ink-2">
         Optional photos can help identify visual priorities. Your workout history is enough to get started.
       </p>
 
       {hevy.demo ? (
-        <div className="mt-8 rounded-card border border-line bg-surface p-5 md:p-6">
+        <div className="mt-8 rounded-card bg-surface p-5 md:p-7">
           <p className="text-ink-2">Photo analysis isn&apos;t part of the demo report. It uses example priorities instead.</p>
           <Button className="mt-5" onClick={continueWithout}>
-            Continue to the demo <span aria-hidden>→</span>
+            Continue to the demo <Icon name="arrow-right" />
           </Button>
         </div>
       ) : (
@@ -109,7 +109,7 @@ export function PhotosScreen() {
 
           <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
             <Button onClick={analyze} disabled={views.length === 0}>
-              Continue with photos <span aria-hidden>→</span>
+              Continue with photos <Icon name="arrow-right" />
             </Button>
             <Button variant="ghost" onClick={continueWithout}>
               Continue without photos

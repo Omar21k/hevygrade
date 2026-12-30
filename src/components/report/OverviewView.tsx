@@ -1,7 +1,7 @@
 "use client";
 
 import { EvidenceList } from "./Evidence";
-import { Dialog, StatusLabel, TextLink } from "@/components/ui";
+import { Blocks, ButtonLink, Dialog, Icon, StatusLabel, TextLink, toneText } from "@/components/ui";
 import { useReadyReport } from "@/report/ReportContext";
 import {
   focusRegions,
@@ -13,12 +13,17 @@ import {
   overviewSubline,
   scoreStatus,
   scoreTone,
+  volumeAxisMax,
   type Metric,
 } from "@/report/view";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { FullSplitScore, OverallExplanation, ReportDetailsPanel, ScoreExplanation } from "./ReportDialogs";
+import { BodyMap, BodyMapLegend } from "./BodyMap";
+import { ChangeRows } from "./ChangeRows";
+import { OverallExplanation, ReportDetailsPanel, ScoreExplanation } from "./ReportDialogs";
 import { recAnchor } from "./recAnchor";
+import { countStatuses, formatSets, statusTone } from "./regionDisplay";
 
 function cardDetail(metric: Metric, data: ReturnType<typeof useReadyReport>): string {
   if (metric === "coverage") {
@@ -38,153 +43,205 @@ function cardDetail(metric: Metric, data: ReturnType<typeof useReadyReport>): st
   return data.stories.recovery.fullSplit ? "From what you logged" : "Estimated from your schedule";
 }
 
+const PROOF = new Set(["Photos", "Your goal", "Your logs", "Trend"]);
+
+function ScoreRow({
+  metric,
+  data,
+  onOpen,
+}: {
+  metric: Metric;
+  data: ReturnType<typeof useReadyReport>;
+  onOpen: () => void;
+}) {
+  const score = data.grade[metric].score;
+  const tone = scoreTone(score);
+  const fullSplit = metric === "recovery" ? data.stories.recovery.fullSplit : undefined;
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-haspopup="dialog"
+      className="group flex w-full items-center gap-5 px-5 py-4 text-left transition-colors hover:bg-raised md:px-7"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="grid grid-cols-[1fr_auto] items-center gap-x-5 gap-y-2 md:grid-cols-[180px_1fr_56px]">
+          <span>
+            <span className="block text-[17px] font-semibold leading-[24px] text-ink">{METRIC_LABEL[metric]}</span>
+            <span className="block text-[14px] leading-[20px] text-ink-3">{cardDetail(metric, data)}</span>
+          </span>
+          <span className={`hg-score text-right md:order-3 ${toneText(tone)}`}>{score.toFixed(1)}</span>
+          <span className="col-span-2 md:order-2 md:col-span-1">
+            <Blocks count={10} value={score} tone={tone} animate className="h-4" />
+          </span>
+        </span>
+        {fullSplit ? (
+          <span className="mt-3 grid grid-cols-[1fr_auto] items-center gap-x-5 gap-y-1.5 text-[14px] leading-[20px] text-ink-2 md:grid-cols-[180px_1fr_56px]">
+            Your full saved split
+            <span className={`text-right text-[17px] font-semibold tabular-nums md:order-3 ${toneText(scoreTone(fullSplit.score))}`}>
+              {fullSplit.score.toFixed(1)}
+            </span>
+            <span className="col-span-2 opacity-60 md:order-2 md:col-span-1">
+              <Blocks count={10} value={fullSplit.score} tone={scoreTone(fullSplit.score)} animate className="h-2" />
+            </span>
+          </span>
+        ) : null}
+        <span className="sr-only">
+          . {scoreStatus(score)}, out of 10. Open details.
+        </span>
+      </span>
+      <Icon name="chevron-right" className="text-ink-3 transition-colors group-hover:text-ink" />
+    </button>
+  );
+}
+
 export function OverviewView() {
+  const router = useRouter();
   const data = useReadyReport();
   const { grade, regions, recommendations } = data;
   const [openMetric, setOpenMetric] = useState<Metric | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [overallOpen, setOverallOpen] = useState(false);
   const focus = focusRegions(regions);
-  const attentionCount = focus.length;
-  const overallTone = scoreTone(grade.overall);
+  const axisMax = volumeAxisMax(regions);
+  const fromPhotos = regions.some((row) => row.photo.kind !== "no-photos");
+  const fills = Object.fromEntries(regions.map((row) => [row.id, row.status]));
+  const [first, ...rest] = recommendations;
 
   return (
-    <div className="flex flex-col gap-10 md:gap-12">
+    <div className="flex flex-col gap-16 md:gap-20">
       <section>
-        <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between md:gap-10">
-          <div className="min-w-0">
-            <p className="hg-eyebrow">Your training, in focus</p>
-            <h1 className="hg-h1 mt-2">{overviewHeadline(grade.overall)}</h1>
-            <p className="mt-3 max-w-[640px] text-ink-2">{overviewSubline(regions, recommendations)}</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setOverallOpen(true)}
-            aria-haspopup="dialog"
-            className="group flex shrink-0 items-baseline gap-2 self-start text-left md:mt-1"
-          >
-            <span className="text-[13px] font-medium tracking-wide text-ink-3">Overall</span>
-            <span
-              className={`text-[22px] font-medium leading-none tabular-nums ${
-                overallTone === "good" ? "text-good" : "text-ink-2"
-              }`}
+        <h1 className="hg-h1">
+          {/* Two short sentences: break between them, never inside one that fits. */}
+          {overviewHeadline(grade.overall)
+            .split(/(?<=\.) /)
+            .map((sentence) => (
+              <span key={sentence} className="mr-[0.22em] inline-block">
+                {sentence}{" "}
+              </span>
+            ))}
+        </h1>
+        <p className="mt-3 max-w-[720px] text-[17px] leading-[27px] text-ink-2">
+          {overviewSubline(regions, recommendations)}
+        </p>
+        <div className="mt-8 grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-12">
+        <div>
+          <div className="rounded-card bg-surface">
+            <button
+              type="button"
+              onClick={() => setOverallOpen(true)}
+              aria-haspopup="dialog"
+              className="group flex w-full items-end gap-5 rounded-t-card px-5 pb-6 pt-7 text-left transition-colors hover:bg-raised md:gap-7 md:px-7"
             >
-              {grade.overall.toFixed(1)}
-            </span>
-            <span className="text-[13px] text-ink-3">/ 10</span>
-            <span aria-hidden className="text-[13px] text-ink-3 transition-colors group-hover:text-accent">
-              ↗
-            </span>
-            <span className="sr-only">
-              {scoreStatus(grade.overall)}. How the overall score is calculated.
-            </span>
-          </button>
-        </div>
-
-        <ul className="mt-8 grid grid-cols-1 gap-3 min-[560px]:grid-cols-3">
-          {METRICS.map((metric) => {
-            const score = grade[metric].score;
-            return (
-              <li key={metric}>
-                <button
-                  type="button"
-                  onClick={() => setOpenMetric(metric)}
-                  aria-haspopup="dialog"
-                  className="group flex h-full w-full flex-col rounded-card border border-line bg-surface p-5 text-left transition-colors hover:border-ink-3/60 hover:bg-raised md:p-6"
-                >
-                  <span className="flex items-center justify-between text-[15px] font-medium text-ink">
-                    {METRIC_LABEL[metric]}
-                    <span aria-hidden className="text-ink-3 transition-colors group-hover:text-accent">
-                      ↗
-                    </span>
-                  </span>
-                  <span className="mt-4 flex items-baseline gap-1.5">
-                    <span className={`hg-score ${scoreTone(score) === "good" ? "text-good" : "text-warn"}`}>
-                      {score.toFixed(1)}
-                    </span>
-                    <span className="text-ink-3">/ 10</span>
-                  </span>
-                  <span className="mt-1">
-                    <StatusLabel tone={scoreTone(score)}>{scoreStatus(score)}</StatusLabel>
-                  </span>
-                  <span className="mt-1 text-[14px] leading-[22px] text-ink-3">{cardDetail(metric, data)}</span>
-                  {metric === "recovery" && data.stories.recovery.fullSplit ? (
-                    <span className="mt-4 flex items-baseline justify-between gap-3 border-t border-line pt-3 text-[14px] leading-[22px] text-ink-2">
-                      Your full saved split
-                      <FullSplitScore score={data.stories.recovery.fullSplit.score} />
-                    </span>
-                  ) : null}
-                  <span className="sr-only">. Open details.</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        <div className="mt-3 flex flex-wrap items-center justify-end gap-x-6">
+              <span className={`hg-score hg-score-xl ${toneText(scoreTone(grade.overall))}`}>
+                {grade.overall.toFixed(1)}
+              </span>
+              <span className="min-w-0 flex-1 pb-1">
+                <span className="block text-[17px] font-semibold leading-[26px] text-ink">
+                  Overall<span className="max-sm:sr-only">, out of 10</span>
+                </span>
+                <span className="block text-ink-2">{scoreStatus(grade.overall)}</span>
+              </span>
+              <Icon name="chevron-right" className="mb-2 text-ink-3 transition-colors group-hover:text-ink" />
+              <span className="sr-only">How the overall score is calculated.</span>
+            </button>
+            <ul className="divide-y divide-line border-t border-line">
+              {METRICS.map((metric) => (
+                <li key={metric}>
+                  <ScoreRow metric={metric} data={data} onOpen={() => setOpenMetric(metric)} />
+                </li>
+              ))}
+            </ul>
+          </div>
           <button
             type="button"
             onClick={() => setDetailsOpen(true)}
             aria-haspopup="dialog"
-            className="inline-flex min-h-11 items-center text-[14px] text-accent hover:text-accent-hover"
+            className="mt-2 inline-flex min-h-11 items-center text-[14px] text-accent hover:text-accent-hover"
           >
             How scores work
           </button>
+        </div>
+
+        <figure className="flex flex-col items-center justify-center gap-4">
+          <BodyMap
+            fills={fills}
+            onPick={(id) => router.push(`/report/regions?open=${id}`)}
+            className="h-[300px] min-[420px]:h-[340px] sm:h-[400px] lg:h-[380px]"
+          />
+          <figcaption className="flex flex-col items-center gap-1 text-center">
+            <span className="text-[15px] font-medium text-ink">Your weekly sets against each muscle&apos;s target</span>
+            <BodyMapLegend counts={countStatuses(regions)} />
+          </figcaption>
+        </figure>
         </div>
       </section>
 
       <section aria-labelledby="next-move">
         <div className="flex flex-wrap items-center justify-between gap-x-6">
-          <h2 id="next-move" className="hg-eyebrow">
-            {recommendations.length > 1 ? `Your next moves · ${recommendations.length}` : "Your next move"}
+          <h2 id="next-move" className="hg-h2">
+            {recommendations.length > 1 ? "Your next moves" : "Your next move"}
           </h2>
-          {recommendations.length > 0 ? (
-            <TextLink href="/report/plan" className="text-[14px]">
-              View your plan <span aria-hidden>→</span>
+          {first ? (
+            <TextLink href="/report/plan">
+              View your plan <Icon name="arrow-right" />
             </TextLink>
           ) : null}
         </div>
-        {recommendations.length > 0 ? (
-          <ol className="mt-3 flex flex-col gap-3">
-            {recommendations.map((rec, position) => (
-              <li key={rec.id}>
-                <article
-                  className={`rounded-card border bg-surface p-5 md:p-6 ${position === 0 ? "border-accent/40" : "border-line"}`}
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-                    <h3 className="flex gap-3 text-[18px] font-semibold leading-[26px]">
-                      <span className="tabular-nums text-ink-3">{String(position + 1).padStart(2, "0")}</span>
-                      {rec.headline}
-                    </h3>
-                    {position === 0 ? (
-                      <span className="rounded-full bg-accent/15 px-2.5 py-0.5 text-[12px] font-medium leading-[18px] text-accent">
-                        Start here
-                      </span>
-                    ) : null}
-                  </div>
-                  <p className="mt-3 text-ink">{rec.action}.</p>
-                  <p className="mt-1 text-[14px] leading-[22px] text-ink-3">{rec.sessionImpact}</p>
-                  {rec.evidence.length > 0 ? (
-                    <div className="mt-4">
-                      <EvidenceList
-                        compact
-                        items={rec.evidence.filter((item) => item.label === "Photos" || item.label === "Your goal" || item.label === "Your logs" || item.label === "Trend")}
-                      />
-                    </div>
-                  ) : null}
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
-                    <TextLink href={`/report/plan#${recAnchor(rec.id)}`}>
-                      View suggested change <span aria-hidden>→</span>
-                    </TextLink>
-                    <p className="text-[14px] leading-[22px] text-ink-2">{effectLabel(rec)}</p>
-                  </div>
-                </article>
-              </li>
-            ))}
-          </ol>
+        {first ? (
+          <>
+            <article className="mt-4 grid grid-cols-1 gap-x-10 gap-y-6 rounded-card bg-surface p-5 md:p-7 lg:grid-cols-2">
+              <div className="flex flex-col items-start">
+                <p className="text-[14px] font-medium leading-[22px] text-accent">Start here</p>
+                <h3 className="hg-h2 mt-1">{first.headline}</h3>
+                <p className="mt-3 text-ink-2">{first.action}.</p>
+                <p className="mt-1 text-[14px] leading-[22px] text-ink-3">{first.sessionImpact}</p>
+                <p className="mt-4 text-[15px] leading-[24px] text-ink">{effectLabel(first)}</p>
+                <ButtonLink href={`/report/plan#${recAnchor(first.id)}`} className="mt-5">
+                  See the full change <Icon name="arrow-right" />
+                </ButtonLink>
+              </div>
+              <div className="self-center">
+                <ChangeRows rows={first.rows.slice(0, 2)} />
+              </div>
+              {first.evidence.length > 0 ? (
+                <div className="border-t border-line pt-5 lg:col-span-2">
+                  <EvidenceList items={first.evidence.filter((item) => PROOF.has(item.label))} />
+                </div>
+              ) : null}
+            </article>
+            {rest.length > 0 ? (
+              <ol start={2} className="mt-3 divide-y divide-line rounded-card bg-surface">
+                {rest.map((rec) => {
+                  const proof = rec.evidence.find((item) => item.label === "Your logs") ?? rec.evidence[0];
+                  return (
+                    <li key={rec.id}>
+                      <Link
+                        href={`/report/plan#${recAnchor(rec.id)}`}
+                        className="group flex items-center gap-5 px-5 py-5 transition-colors hover:bg-raised md:px-7"
+                      >
+                        <span className="grid min-w-0 flex-1 grid-cols-1 gap-x-10 gap-y-2 lg:grid-cols-2">
+                          <span>
+                            <span className="hg-h3 block text-ink">{rec.headline}</span>
+                            <span className="mt-1 block text-[15px] leading-[24px] text-ink-2">{rec.action}.</span>
+                          </span>
+                          <span className="text-[14px] leading-[22px]">
+                            {proof ? <span className="block text-ink-3">{proof.text}</span> : null}
+                            <span className="mt-1 block text-ink-2">{effectLabel(rec)}</span>
+                          </span>
+                        </span>
+                        <Icon name="chevron-right" className="text-ink-3 transition-colors group-hover:text-ink" />
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ol>
+            ) : null}
+          </>
         ) : (
-          <div className="mt-3 rounded-card border border-line bg-surface p-5 md:p-6">
-            <p className="font-medium text-ink">Keep doing what you&apos;re doing.</p>
-            <p className="mt-1 text-ink-2">
+          <div className="mt-4 rounded-card bg-surface p-5 md:p-7">
+            <p className="hg-h3">Keep doing what you&apos;re doing.</p>
+            <p className="mt-2 max-w-[640px] text-ink-2">
               No single change improves your balance enough to recommend right now. Keep logging workouts so progression
               can be tracked, and revisit after your next training block.
             </p>
@@ -194,44 +251,58 @@ export function OverviewView() {
 
       <section aria-labelledby="focus">
         <div className="flex flex-wrap items-center justify-between gap-x-6">
-          <h2 id="focus" className="hg-eyebrow">
+          <h2 id="focus" className="hg-h2">
             Where to focus
           </h2>
-          <TextLink href="/report/regions" className="text-[14px]">
-            All muscle regions <span aria-hidden>→</span>
+          <TextLink href="/report/regions">
+            All muscle regions <Icon name="arrow-right" />
           </TextLink>
         </div>
+        <p className="mt-1 max-w-[640px] text-[15px] leading-[24px] text-ink-2">
+          {fromPhotos
+            ? "What your photos show as behind, with your logged sets as the likely cause."
+            : "The muscles your training leaves furthest from their weekly target."}{" "}
+          Glutes, calves and forearms only show up here if you set them as a goal.
+        </p>
         {focus.length > 0 ? (
-          <ul className="mt-2 divide-y divide-line rounded-card border border-line bg-surface">
+          <ul className="mt-4 divide-y divide-line rounded-card bg-surface">
             {focus.map((row) => (
               <li key={row.id}>
                 <Link
                   href={`/report/regions?open=${row.id}`}
-                  className="flex min-h-14 items-center gap-4 px-5 py-3 hover:bg-raised md:px-6"
+                  className="group flex items-center gap-5 px-5 py-5 transition-colors hover:bg-raised md:px-7"
                 >
-                  <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-baseline justify-between gap-x-4">
-                      <span className="font-medium text-ink">{row.name}</span>
-                      <StatusLabel tone="warn">{row.summary}</StatusLabel>
+                  <span className="grid min-w-0 flex-1 grid-cols-1 gap-x-10 gap-y-3 lg:grid-cols-2">
+                    <span>
+                      <span className="hg-h3 block text-ink">{row.name}</span>
+                      <span className="mt-1 block text-[15px] leading-[24px] text-ink-2">{row.assessment}</span>
                     </span>
-                    <span className="mt-0.5 block text-[14px] leading-[22px] text-ink-2">{row.assessment}</span>
+                    <span className="flex flex-col justify-center gap-2">
+                      <Blocks
+                        count={axisMax}
+                        value={row.effectiveSets}
+                        band={{ min: row.targetMin, max: row.targetMax }}
+                        tone={statusTone(row.status)}
+                      />
+                      <span className="flex flex-wrap items-baseline justify-between gap-x-4 text-[14px] leading-[22px]">
+                        <span className="tabular-nums text-ink-3">
+                          <span className="font-medium text-ink">{formatSets(row.effectiveSets)}</span> sets a week, target{" "}
+                          {row.targetMin}–{row.targetMax}
+                        </span>
+                        <StatusLabel tone={statusTone(row.status)}>{row.summary}</StatusLabel>
+                      </span>
+                    </span>
                   </span>
-                  <span aria-hidden className="text-ink-3">
-                    ›
-                  </span>
+                  <Icon name="chevron-right" className="text-ink-3 transition-colors group-hover:text-ink" />
                 </Link>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="mt-2 rounded-card border border-line bg-surface px-5 py-4 text-ink-2 md:px-6">
+          <p className="mt-4 rounded-card bg-surface px-5 py-5 text-ink-2 md:px-7">
             Every muscle is within or above its weekly target.
           </p>
         )}
-        <p className="mt-2 text-[14px] leading-[22px] text-ink-3">
-          {attentionCount > focus.length ? `${attentionCount - focus.length} more to look at. ` : ""}
-          With photos, this list is only what the photos show as behind. Your sets explain a likely cause. Glutes, calves, and forearms stay off it unless you set that goal.
-        </p>
       </section>
 
       <footer className="flex flex-col gap-1 border-t border-line pt-6 text-[14px] leading-[22px] sm:flex-row sm:items-center sm:justify-between">

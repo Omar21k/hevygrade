@@ -1,21 +1,23 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #0b0d10;
-  --surface: #12161c;
-  --surface-raised: #191f27;
-  --border: #2a323d;
-  --text: #f2f4f7;
-  --text-secondary: #b0b9c6;
-  --text-muted: #929eae;
-  --blue: #4f8cff;
-  --blue-hover: #72a3ff;
-  --yellow: #f2cf66;
-  --mint: #88ddbb;
-  --red: #f19b9b;
+  /* Rubber black, chalk white. Status colors are the ones on competition plates. */
+  --bg: #0c0d0e;
+  --surface: #151719;
+  --surface-raised: #1f2225;
+  --border: #2d3135;
+  --text: #f3f4f1;
+  --text-secondary: #bcc0be;
+  --text-muted: #949a99;
+  --blue: #6aa1ff;
+  --blue-hover: #94bcff;
+  --yellow: #f6c744;
+  --mint: #4fd08b;
+  --orange: #ff8d5c;
+  --red: #ff8478;
   --brand: #ddf5a1;
-  --radius-card: 16px;
-  --radius-control: 10px;
+  --radius-card: 12px;
+  --radius-control: 8px;
 }
 
 @theme inline {
@@ -30,12 +32,14 @@
   --color-accent-hover: var(--blue-hover);
   --color-warn: var(--yellow);
   --color-good: var(--mint);
+  --color-over: var(--orange);
   --color-bad: var(--red);
   --color-brand: var(--brand);
   --radius-card: var(--radius-card);
   --radius-control: var(--radius-control);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-barlow-condensed);
 }
 
 html {
@@ -56,47 +60,112 @@ body {
   border-radius: 6px;
 }
 
-.hg-h1 {
-  font-size: 28px;
-  line-height: 36px;
+p {
+  text-wrap: pretty;
+}
+
+button,
+summary,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.hg-h1,
+.hg-h2,
+.hg-h3,
+.hg-score {
+  font-family: var(--font-display), "Arial Narrow", sans-serif;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.hg-h1 {
+  font-size: 40px;
+  line-height: 42px;
 }
 
 .hg-h2 {
-  font-size: 20px;
-  line-height: 28px;
-  font-weight: 600;
+  font-size: 28px;
+  line-height: 32px;
 }
 
-.hg-eyebrow {
-  font-size: 12px;
-  line-height: 18px;
+.hg-h3 {
+  font-size: 23px;
+  line-height: 27px;
+}
+
+.hg-label {
+  font-size: 14px;
+  line-height: 22px;
   font-weight: 500;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
   color: var(--text-muted);
 }
 
 .hg-score {
-  font-size: 40px;
-  line-height: 48px;
-  font-weight: 600;
+  font-size: 44px;
+  line-height: 44px;
   font-variant-numeric: tabular-nums;
+}
+
+.hg-score-xl {
+  font-size: 112px;
+  line-height: 88px;
 }
 
 @media (min-width: 768px) {
   .hg-h1 {
-    font-size: 36px;
-    line-height: 44px;
+    font-size: 56px;
+    line-height: 56px;
   }
   .hg-h2 {
-    font-size: 22px;
+    font-size: 32px;
+    line-height: 36px;
+  }
+  .hg-h3 {
+    font-size: 26px;
     line-height: 30px;
   }
-  .hg-score {
-    font-size: 48px;
-    line-height: 56px;
+}
+
+/* One block = one set, or one point of a score. */
+.hg-blocks {
+  -webkit-mask-image: repeating-linear-gradient(
+    90deg,
+    #000 0 calc(100% / var(--n) - 2px),
+    transparent 0 calc(100% / var(--n))
+  );
+  mask-image: repeating-linear-gradient(
+    90deg,
+    #000 0 calc(100% / var(--n) - 2px),
+    transparent 0 calc(100% / var(--n))
+  );
+}
+
+@keyframes hg-fill {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+.hg-fill {
+  animation: hg-fill 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.hg-muscle {
+  transition:
+    fill 0.25s ease,
+    stroke 0.25s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hg-fill {
+    animation: none;
+  }
+  .hg-muscle {
+    transition: none;
   }
 }
 
@@ -310,4 +379,10 @@ dialog::backdrop {
   .hg-float {
     animation: none;
   }
+}
+
+/* The figure fades out at the neck and ankles, where it is cropped. */
+.hg-figure {
+  -webkit-mask-image: linear-gradient(transparent, #000 9%, #000 88%, transparent);
+  mask-image: linear-gradient(transparent, #000 9%, #000 88%, transparent);
 }

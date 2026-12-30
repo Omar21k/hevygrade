@@ -1,7 +1,7 @@
 "use client";
 
 import { HowItWorksContent, KeyHandlingCopy } from "@/components/HowItWorks";
-import { Button, Dialog, Spinner, TestPeriodBadge } from "@/components/ui";
+import { Button, Dialog, Spinner, TestPeriodBadge, Icon } from "@/components/ui";
 import { saveHevySession, type HevyPayload } from "@/hevy/session";
 import type { TestPeriod } from "@/hevy/testPeriod";
 import { clearPhysique, resetReportProgress, saveLagOverrides, savePhysique } from "@/report/state";
@@ -142,14 +142,14 @@ export function ConnectScreen() {
         <br />
         Know what to change next.
       </h1>
-      <p className="mt-4 max-w-[560px] text-ink-2">
+      <p className="mt-4 max-w-[560px] text-[17px] leading-[27px] text-ink-2">
         Connect your Hevy history for a clearer look at coverage, progression, and training-load balance.
       </p>
 
       {phase.kind === "connected" ? (
-        <section className="hg-rise mt-8 rounded-card border border-line bg-surface p-5 md:p-6" aria-live="polite">
+        <section className="hg-rise mt-8 rounded-card bg-surface p-5 md:p-7" aria-live="polite">
           <p className="flex items-center gap-2 font-medium text-good">
-            <span aria-hidden>✓</span> Connected · {phase.workouts} workout{phase.workouts === 1 ? "" : "s"} imported
+            <Icon name="check" /> Connected · {phase.workouts} workout{phase.workouts === 1 ? "" : "s"} imported
           </p>
           <p className="mt-1 text-[14px] leading-[22px] text-ink-2">
             {phase.routines} routine{phase.routines === 1 ? "" : "s"} found.
@@ -164,12 +164,12 @@ export function ConnectScreen() {
             </p>
           ) : null}
           <Button ref={continueRef} className="mt-5 w-full sm:w-auto" onClick={() => router.push("/photos")}>
-            Continue to photos <span aria-hidden>→</span>
+            Continue to photos <Icon name="arrow-right" />
           </Button>
         </section>
       ) : (
-        <form onSubmit={connect} className="mt-8 rounded-card border border-line bg-surface p-5 md:p-6" noValidate>
-          <h2 className="text-[18px] font-semibold leading-[26px]">Connect your Hevy account</h2>
+        <form onSubmit={connect} className="mt-8 rounded-card bg-surface p-5 md:p-7" noValidate>
+          <h2 className="hg-h3">Connect your Hevy account</h2>
           <p className="mt-1 text-[14px] leading-[22px] text-ink-2">
             Hevy only issues API keys to Hevy Pro accounts.
           </p>
@@ -192,7 +192,7 @@ export function ConnectScreen() {
               }}
               aria-invalid={fieldError ? true : undefined}
               aria-describedby={`${helpId}${fieldError ? ` ${errorId}` : ""}`}
-              className={`min-h-11 w-full min-w-0 rounded-control border bg-bg px-3 font-mono text-[15px] text-ink outline-none placeholder:text-ink-3 focus:border-accent ${
+              className={`min-h-11 w-full min-w-0 rounded-control border bg-bg px-3 font-mono text-[15px] text-ink placeholder:text-ink-3 ${
                 fieldError ? "border-bad" : "border-line"
               }`}
               placeholder="Paste your key"
@@ -245,7 +245,7 @@ export function ConnectScreen() {
               </>
             ) : (
               <>
-                Connect Hevy <span aria-hidden>→</span>
+                Connect Hevy <Icon name="arrow-right" />
               </>
             )}
           </Button>

@@ -1300,6 +1300,8 @@ export type StrengthCard = {
   detail: string;
   /** e.g. "Side delts · Front photo". */
   tag: string | null;
+  /** Muscles it's about. Empty for whole-physique strengths. */
+  regions: RegionId[];
 };
 
 export type StrengthReveal =
@@ -1343,7 +1345,7 @@ function strengthsFromScores(physique: PhysiqueResult, developments: RegionDevel
     const title = PHOTO_PRAISE[row.region];
     if (!title || used.has(title)) continue;
     used.add(title);
-    cards.push({ title, detail: row.note?.trim() ?? "", tag: strengthTag([row.region], undefined) });
+    cards.push({ title, detail: row.note?.trim() ?? "", tag: strengthTag([row.region], undefined), regions: [row.region] });
   }
   return cards;
 }
@@ -1382,6 +1384,7 @@ export function strengthReveal(physique: PhysiqueResult | null): StrengthReveal 
         title: strength.title,
         detail: strength.detail,
         tag: strengthTag(strength.regions, strength.view),
+        regions: strength.regions,
       }));
   } else {
     cards = strengthsFromScores(physique, assessment.developments);

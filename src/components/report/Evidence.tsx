@@ -1,12 +1,12 @@
 import type { Evidence } from "@/report/view";
 
 /** The numbers behind a move, one labeled line each. */
-export function EvidenceList({ items, compact = false }: { items: Evidence[]; compact?: boolean }) {
+export function EvidenceList({ items }: { items: Evidence[] }) {
   if (items.length === 0) return null;
   return (
-    <dl className={`flex flex-col ${compact ? "gap-1.5" : "gap-2"}`}>
+    <dl className="flex max-w-[860px] flex-col gap-2">
       {items.map((item) => (
-        <div key={item.label} className="grid grid-cols-[84px_1fr] gap-3 text-[14px] leading-[22px]">
+        <div key={item.label} className="grid grid-cols-1 gap-x-4 text-[15px] leading-[24px] sm:grid-cols-[92px_1fr]">
           <dt className="font-medium text-ink-3">{item.label}</dt>
           <dd className={item.label === "Check" ? "text-ink" : "text-ink-2"}>{item.text}</dd>
         </div>

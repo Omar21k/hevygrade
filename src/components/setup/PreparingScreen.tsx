@@ -5,25 +5,30 @@ import { clearPendingPhotos, hasPendingPhotos, postPendingPhotos } from "@/physi
 import { loadHevySession } from "@/hevy/session";
 import { reviewSavedReport, trainingSummary } from "@/report/requestReview";
 import { loadPhysique, resetReportProgress, saveLagOverrides, savePhysique } from "@/report/state";
+import { BodyMap } from "@/components/report/BodyMap";
+import type { RegionId } from "@/scoring";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-const PHOTO_LINES = [
-  "Reading your photos",
-  "Analyzing chest",
-  "Checking shoulders and arms",
-  "Looking at your back",
-  "Comparing that with your logged training",
-  "Spotting what's already working",
-  "Looking at gaps",
+type Line = { text: string; muscles: RegionId[] };
+
+/** Each line lights up what it's about on the figures. */
+const PHOTO_LINES: Line[] = [
+  { text: "Reading your photos", muscles: [] },
+  { text: "Analyzing chest", muscles: ["chest_upper", "chest_mid", "chest_lower"] },
+  { text: "Checking shoulders and arms", muscles: ["delt_front", "delt_side", "delt_rear", "biceps", "triceps", "brachialis"] },
+  { text: "Looking at your back", muscles: ["lats", "upper_back", "traps", "erectors"] },
+  { text: "Comparing that with your logged training", muscles: ["quads", "hamstrings", "calves"] },
+  { text: "Spotting what's already working", muscles: ["delt_side", "quads", "lats"] },
+  { text: "Looking at gaps", muscles: ["chest_upper", "delt_rear", "hamstrings"] },
 ];
 
-const REVIEW_LINES = [
-  "Going through your logged sets",
-  "Checking which lifts are moving",
-  "Looking at what tires what",
-  "Checking the order of your exercises",
-  "Choosing your next moves",
+const REVIEW_LINES: Line[] = [
+  { text: "Going through your logged sets", muscles: ["chest_mid", "lats", "quads", "hamstrings"] },
+  { text: "Checking which lifts are moving", muscles: ["chest_upper", "chest_mid", "chest_lower", "delt_front", "triceps"] },
+  { text: "Looking at what tires what", muscles: ["lats", "upper_back", "biceps", "forearms"] },
+  { text: "Checking the order of your exercises", muscles: ["biceps", "triceps", "brachialis"] },
+  { text: "Choosing your next moves", muscles: ["delt_side", "delt_rear", "calves", "abs"] },
 ];
 
 const STEP_MS = 900;
@@ -104,7 +109,7 @@ export function PreparingScreen() {
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
-      <header className="border-b border-line/70">
+      <header className="border-b border-line">
         <div className="mx-auto flex max-w-[1120px] items-center px-5 md:px-8">
           <Wordmark />
         </div>
@@ -121,9 +126,13 @@ export function PreparingScreen() {
         ) : (
           <>
             <h1 className="sr-only">Putting your report together</h1>
-            <p className="hg-eyebrow">Putting your report together</p>
-            <p key={line} className="hg-swap mt-6 min-h-[36px] text-[26px] font-medium leading-[34px] text-ink" aria-live="polite">
-              {line}…
+            <BodyMap
+              fills={Object.fromEntries(line.muscles.map((id) => [id, "focus" as const]))}
+              className="h-[340px] md:h-[400px]"
+            />
+            <p className="hg-label mt-6">Putting your report together</p>
+            <p key={line.text} className="hg-swap hg-h2 mt-1 min-h-[64px] text-ink md:min-h-[36px]" aria-live="polite">
+              {line.text}…
             </p>
           </>
         )}

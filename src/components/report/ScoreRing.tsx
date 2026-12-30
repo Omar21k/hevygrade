@@ -1,7 +1,7 @@
 "use client";
 
 import { scoreTone } from "@/report/view";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 
 const COUNT_MS = 1100;
 
@@ -27,34 +27,49 @@ function useCountUp(target: number, duration: number): number {
   return target * (1 - Math.pow(1 - progress, 3));
 }
 
-/** Decorative ring; the score is also given as text for assistive tech. */
-export function ScoreRing({ score, size = 168, duration = COUNT_MS }: { score: number; size?: number; duration?: number }) {
+/** Decorative ring of ten blocks, one per point; the score is also given as text for assistive tech. */
+export function ScoreRing({ score, size = 196, duration = COUNT_MS }: { score: number; size?: number; duration?: number }) {
   const value = useCountUp(score, duration);
+  const maskId = useId();
   const radius = size / 2 - 8;
   const circumference = 2 * Math.PI * radius;
   const tone = scoreTone(score) === "good" ? "text-good" : "text-warn";
   return (
     <div className="relative" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90" aria-hidden>
-        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" strokeWidth={6} className="stroke-line" />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          fill="none"
-          strokeWidth={6}
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={circumference * (1 - value / 10)}
-          className={`stroke-current ${tone}`}
-        />
+        <defs>
+          <mask id={maskId} maskUnits="userSpaceOnUse" x={0} y={0} width={size} height={size}>
+            <circle
+              cx={size / 2}
+              cy={size / 2}
+              r={radius}
+              fill="none"
+              stroke="white"
+              strokeWidth={14}
+              strokeDasharray={`${circumference / 10 - 4} 4`}
+            />
+          </mask>
+        </defs>
+        <g mask={`url(#${maskId})`}>
+          <circle cx={size / 2} cy={size / 2} r={radius} fill="none" strokeWidth={14} className="stroke-line" />
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            fill="none"
+            strokeWidth={14}
+            strokeDasharray={circumference}
+            strokeDashoffset={circumference * (1 - value / 10)}
+            className={`stroke-current ${tone}`}
+          />
+        </g>
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span aria-hidden className={`hg-score ${tone}`}>
+        <span aria-hidden className={`hg-score ${tone}`} style={{ fontSize: size * 0.36, lineHeight: 1 }}>
           {value.toFixed(1)}
         </span>
-        <span aria-hidden className="text-[14px] leading-[22px] text-ink-3">
-          / 10
+        <span aria-hidden className="text-[14px] leading-[20px] text-ink-3">
+          out of 10
         </span>
         <span className="sr-only">{score.toFixed(1)} out of 10</span>
       </div>
