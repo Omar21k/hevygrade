@@ -26,6 +26,7 @@ try {
     const states = Array.from({ length: N }, (_, i) => {
       const t = Math.max(0, (frame + (((i * 0.618034) % 1) - 0.5) * SHUTTER) / FPS), state = clip.at(t), before = clip.at(Math.max(0, t - step)), after = clip.at(t + step);
       state.plates.forEach((plate, k) => (plate.v = plate.p.map((_, axis) => after.plates[k].p[axis] - before.plates[k].p[axis])));
+      state.seed = frame; // otherwise the grain sits still while the picture moves under it
       return state;
     });
     const r = await evaluate(`shot(${JSON.stringify(states)},${W},${H})`), png = r.result?.result?.value;

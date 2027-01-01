@@ -10,11 +10,12 @@ them live (`PlateReveal.tsx`, `overallPaint.ts`).
 
 The landing page has two clips of its own, `table` (plays while the line types) and `table-go` (through the plate,
 on "Find out"). They go to `public/landing`. `src/components/landing/tableMotion.ts` holds the timing the app shares
-with them: change it and render both again. `table-rest` and `table-low` are stills of the resting picture, with
+with them: change it and render both again, with `SCALE=1.33333` and 40 samples. `table-rest` and `table-low` are stills of the resting picture, with
 bright and dim yellow: render them with `SCALE=2` and 400 samples, because people look at them for longest. Save
 them as `.webp` next to the clips. `SCALE=0.3` in front of a render makes a quick draft.
 
-Needs Node 24+, Chrome and ffmpeg.
+Needs Node 24+, Chrome and ffmpeg. The landing clips also need Python 3 with numpy, scipy and Pillow
+(`despeckle.py`).
 
 ```sh
 node tools/plate/render.mjs out coverage 36              # every frame (finished ones are skipped)
