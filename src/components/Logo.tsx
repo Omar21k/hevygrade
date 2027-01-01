@@ -1,18 +1,19 @@
 /**
- * The Hevygrade logo: a head over three bars, one for each score.
- * Drawn from brand/logo-on-dark.svg, cropped to its edges so it lines up with the text around it.
+ * The Hevygrade logo: a loaded bar whose plates climb like a chart.
+ * The gold plate is the next one: what you still have room to lift.
+ * Drawn from brand/logo-on-dark.svg, cropped at the sides so it lines up with the text around it.
  * Set the height; the width follows.
  */
 export function Logo({ className = "" }: { className?: string }) {
   return (
-    <svg viewBox="12 12 953 171" role="img" aria-label="Hevygrade" className={`w-auto shrink-0 ${className}`}>
-      <g transform="translate(12 12) scale(0.78)" fill="currentColor">
-        <circle cx="112" cy="29" r="29" />
-        <path fill="var(--yellow)" d="M26.973 46.867 L102 69.128 Q112 72.095 122 69.128 L197.027 46.867 A21 21 0 0 1 208.973 87.133 L126 111.751 Q112 115.905 98 111.751 L15.027 87.133 A21 21 0 0 1 26.973 46.867Z" />
-        <path d="M48.29 111.751 L102 127.319 Q112 130.218 122 127.319 L175.71 111.751 A19 19 0 0 1 186.29 148.249 L126 165.724 Q112 169.782 98 165.724 L37.71 148.249 A19 19 0 0 1 48.29 111.751Z" />
-        <path d="M70.623 173.641 L102 182.508 Q112 185.334 122 182.508 L153.377 173.641 A17 17 0 0 1 162.623 206.359 L126 216.709 Q112 220.666 98 216.709 L61.377 206.359 A17 17 0 0 1 70.623 173.641Z" />
+    <svg viewBox="12 3.5 931 171" role="img" aria-label="Hevygrade" className={`w-auto shrink-0 ${className}`}>
+      <g transform="translate(3.12 6.12) scale(0.74)" fill="currentColor">
+        <rect x="12" y="100" width="200" height="24" rx="7" />
+        <rect x="30" y="66" width="44" height="92" rx="11" />
+        <rect x="82" y="37" width="44" height="150" rx="11" />
+        <rect x="150" y="8" width="44" height="208" rx="11" fill="var(--yellow)" />
       </g>
-      <g transform="translate(228 32)" fill="currentColor" fillRule="evenodd">
+      <g transform="translate(206 32)" fill="currentColor" fillRule="evenodd">
         <path d="M0 0H21.5V40H66.5V0H88V100H66.5V59H21.5V100H0Z" />
         <path transform="translate(98 0)" d="M39 102C16 102 0 86 0 62C0 39 16 22 39 22C62 22 77 38 77 62V69H20.5C22.4 79.6 29.5 85.5 39.7 85.5C47.2 85.5 52.5 82.6 55.4 77.4H75.8C71.2 93 57.6 102 39 102ZM20.8 55H56.6C55 44.9 48.2 38.3 38.8 38.3C29.3 38.3 22.6 44.7 20.8 55Z" />
         <path transform="translate(178 0)" d="M0 24H22L40.5 77L59 24H81L52 100H29Z" />
