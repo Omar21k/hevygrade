@@ -88,8 +88,8 @@ function overall(t: number) {
   const pose = overallPose(t);
   return {
     eye: pose.eye, at: pose.at,
-    plates: pose.plates.map((z) => ({ p: [0, 0, z] })).reverse(),
-    sleeve: OVERALL_SLEEVE_END, collar: pose.plates[0], split: 1, enamel: 1, val: [10, 10, 10], paint: [WHITE, WHITE, WHITE],
+    plates: pose.plates.map(({ z, size }) => ({ p: [0, 0, z], s: size })).reverse(),
+    sleeve: OVERALL_SLEEVE_END, collar: 0, split: 1, enamel: 1, val: [10, 10, 10], paint: [WHITE, WHITE, WHITE],
     L: { ...KEY, i: KEY.i * soft(clamp01(t / 0.45)) },
   };
 }

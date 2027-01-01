@@ -17,8 +17,8 @@ export type PlatePaint = { score: number; color: string };
 /** What an unfilled block is multiplied by: the clip's white paint becomes dark iron. */
 const EMPTY = "#45484b";
 /** The three scores drain away as the plates line up, ready for the overall to fill. */
-const DRAIN_FROM = OVERALL_SECONDS - 0.75;
-const DRAIN_SECONDS = 0.6;
+const DRAIN_FROM = OVERALL_SECONDS - 0.5;
+const DRAIN_SECONDS = 0.45;
 const ARC_STEPS = 6;
 
 function onPlate(blocks: number, radius: number, z: number): Vec3 {
@@ -62,9 +62,10 @@ export function paintOverall(ctx: CanvasRenderingContext2D, time: number, paints
   ctx.clearRect(0, 0, CLIP_W, CLIP_H);
   ctx.lineWidth = 1.5;
   ctx.lineJoin = "round";
-  pose.plates.forEach((z, index) => {
+  pose.plates.forEach(({ z, size }, index) => {
     const filled = paints[index].score * left;
-    const face = z + RIM_HALF;
+    const half = RIM_HALF * size;
+    const face = z + half;
     const blocks = Array.from({ length: 10 }, (_, i) => i).flatMap((i): [number, number, string][] => {
       const end = Math.min(i + 1, Math.max(i, filled));
       const parts: [number, number, string][] = [];
@@ -74,11 +75,11 @@ export function paintOverall(ctx: CanvasRenderingContext2D, time: number, paints
     });
     // This plate hides the ones behind it.
     // Its edges are rounded, so erase a touch less at the faces or unpainted white shows through.
-    eraseTube(0.994, z - RIM_HALF + 0.03, face - 0.03);
-    eraseTube(0.97, z - RIM_HALF, face);
-    for (const [from, to, color] of blocks) strip(from, to, [1, z], [1, face], color);
-    erase(() => circle(0.985, face));
-    for (const [from, to, color] of blocks) strip(from, to, [RIM_INNER, face], [1, face], color);
+    eraseTube(0.994 * size, z - half + 0.03 * size, face - 0.03 * size);
+    eraseTube(0.97 * size, z - half, face);
+    for (const [from, to, color] of blocks) strip(from, to, [size, z], [size, face], color);
+    erase(() => circle(0.985 * size, face));
+    for (const [from, to, color] of blocks) strip(from, to, [RIM_INNER * size, face], [size, face], color);
     eraseTube(SLEEVE_RADIUS, face, OVERALL_SLEEVE_END);
   });
 }

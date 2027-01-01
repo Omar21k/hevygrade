@@ -49,21 +49,31 @@ export function orbit(azimuthDeg: number, elevationDeg: number, distance: number
   ];
 }
 
-export const OVERALL_SECONDS = 3.6;
-export const OVERALL_SLEEVE_END = 1.5;
+export const OVERALL_SECONDS = 3.9;
+export const OVERALL_SLEEVE_END = 1.8;
+/** How far apart the plates start, on top of where they end up. */
+const SPREAD = 0.5;
 
-export type OverallPose = { eye: Vec3; at: Vec3; /** Plate centers along the bar, back to front. */ plates: number[] };
+/** Loaded like a real bar, heaviest first: coverage is the 45 lb plate, growth the 35, recovery the 25. */
+export const OVERALL_SIZES = [1, 0.8, 0.62];
+
+export type OverallPlate = { /** Center along the bar. */ z: number; size: number };
+export type OverallPose = { eye: Vec3; at: Vec3; /** Back to front. */ plates: OverallPlate[] };
 
 export function overallPose(time: number): OverallPose {
   const turn = swing(clamp01(time / 3.3));
   const close = swing(clamp01((time - 0.5) / 2.5));
-  const gap = 0.62 + (0.186 - 0.62) * close;
-  const back = -2 * 0.186;
-  const at: Vec3 = [0, 0, 0.3 * (1 - turn)];
+  const at: Vec3 = [0, 0, 0.5 * (1 - turn)];
+  // The big plate sits at z = 0, where its rim lines up with the live ring.
+  let touching = 0;
+  const plates = OVERALL_SIZES.map((size, i) => {
+    if (i > 0) touching += 0.093 * (OVERALL_SIZES[i - 1] + size);
+    return { z: touching + SPREAD * i * (1 - close), size };
+  });
   return {
     eye: orbit(52 * (1 - turn), 8 * (1 - turn), CAMERA_DISTANCE, at),
     at,
-    plates: [back, back + gap, back + 2 * gap],
+    plates,
   };
 }
 

@@ -127,15 +127,6 @@ export function PlateReveal({
     return () => cancelAnimationFrame(frame);
   }, [current, countMs, enter]);
 
-  useEffect(() => {
-    if (phase === "done") return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") enter("done");
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [phase, enter]);
-
   // Overall: keep the three rims painted in time with the footage.
   const plateKey = plates?.join();
   useEffect(() => {
@@ -195,7 +186,7 @@ export function PlateReveal({
   return (
     <div
       className="relative -mx-5 w-[calc(100%+2.5rem)] overflow-hidden transition-[height] ease-[cubic-bezier(0.65,0,0.35,1)] motion-reduce:transition-none md:-mx-8 md:w-[calc(100%+4rem)]"
-      style={{ height: landed ? size + 20 : height, transitionDuration: `${current === "leave" ? LEAVE_MS * 0.7 : LAND_MS}ms` }}
+      style={{ height: landed ? size + 20 : height, transitionDuration: `${current === "leave" ? LEAVE_MS * 0.7 : landed ? LAND_MS : 0}ms` }}
       data-phase={current}
     >
       <div
@@ -263,22 +254,12 @@ export function PlateReveal({
               {fill.toFixed(1)}
             </span>
             <span className="text-[14px] leading-[20px] text-ink-3" style={{ opacity: morph }}>
-              out of 10</span>
+              out of 10
+            </span>
           </div>
         </div>
       </div>
-      {phase === "done" ? (
-        <span className="sr-only">{score.toFixed(1)} out of 10</span>
-      ) : (
-        <button
-          type="button"
-          aria-label="Skip to the score"
-          onClick={() => enter("done")}
-          className="absolute inset-0 flex cursor-pointer items-end justify-center text-[14px] leading-[20px] text-ink-3 hover:text-ink"
-        >
-          <span className={`transition-opacity ${landed ? "opacity-0" : ""}`}>Skip</span>
-        </button>
-      )}
+      {phase === "done" ? <span className="sr-only">{score.toFixed(1)} out of 10</span> : null}
     </div>
   );
 }
