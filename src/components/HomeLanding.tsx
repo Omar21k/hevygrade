@@ -2,6 +2,7 @@
 
 import { goThroughPlate } from "@/components/landing/PlateDoor";
 import { TableScene } from "@/components/landing/TableScene";
+import { Logo } from "@/components/Logo";
 import { ButtonLink } from "@/components/ui";
 import { loadHevySession } from "@/hevy/session";
 import { useSessionReady } from "@/report/ReportContext";
@@ -88,7 +89,7 @@ export function HomeLanding() {
       <main
         className={`relative mx-auto flex w-full max-w-[1120px] flex-1 flex-col px-5 pb-10 pt-[clamp(28px,9svh,96px)] transition-opacity duration-300 md:px-8 lg:justify-center lg:py-10 ${leaving ? "opacity-0" : ""}`}
       >
-        <p className="font-display text-[24px] font-bold tracking-[0.02em] text-brand">HEVYGRADE</p>
+        <Logo className="h-9 self-start lg:h-10" />
         <h1
           aria-label={LINE}
           className="mt-6 max-w-[6.1em] text-[50px] font-semibold leading-none tracking-[-0.045em] max-[359px]:text-[44px] sm:text-[72px] lg:max-w-[4.8em] lg:text-[80px] xl:text-[88px]"

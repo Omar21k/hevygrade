@@ -70,28 +70,31 @@ a {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Headings share Geist with the landing page and the logo's lettering. */
 .hg-h1,
 .hg-h2,
-.hg-h3,
-.hg-score {
-  font-family: var(--font-display), "Arial Narrow", sans-serif;
+.hg-h3 {
+  font-family: var(--font-sans), Inter, ui-sans-serif, system-ui, sans-serif;
   font-weight: 600;
   text-wrap: balance;
 }
 
 .hg-h1 {
-  font-size: 40px;
-  line-height: 42px;
+  font-size: 34px;
+  line-height: 38px;
+  letter-spacing: -0.04em;
 }
 
 .hg-h2 {
-  font-size: 28px;
-  line-height: 32px;
+  font-size: 24px;
+  line-height: 30px;
+  letter-spacing: -0.03em;
 }
 
 .hg-h3 {
-  font-size: 23px;
-  line-height: 27px;
+  font-size: 19px;
+  line-height: 25px;
+  letter-spacing: -0.02em;
 }
 
 .hg-label {
@@ -101,7 +104,10 @@ a {
   color: var(--text-muted);
 }
 
+/* The narrow face is only for scores. */
 .hg-score {
+  font-family: var(--font-display), "Arial Narrow", sans-serif;
+  font-weight: 600;
   font-size: 44px;
   line-height: 44px;
   font-variant-numeric: tabular-nums;
@@ -112,18 +118,33 @@ a {
   line-height: 88px;
 }
 
+.hg-score-md {
+  font-size: 32px;
+  line-height: 36px;
+}
+
+.hg-score-sm {
+  font-size: 26px;
+  line-height: 30px;
+}
+
 @media (min-width: 768px) {
   .hg-h1 {
-    font-size: 56px;
-    line-height: 56px;
+    font-size: 48px;
+    line-height: 50px;
+  }
+  /* Beside a figure, where a long word has to fit a narrow column. */
+  .hg-h1-compact {
+    font-size: 34px;
+    line-height: 38px;
   }
   .hg-h2 {
-    font-size: 32px;
-    line-height: 36px;
+    font-size: 28px;
+    line-height: 34px;
   }
   .hg-h3 {
-    font-size: 26px;
-    line-height: 30px;
+    font-size: 21px;
+    line-height: 27px;
   }
 }
 

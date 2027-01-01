@@ -209,9 +209,9 @@ export function ScoreReveal() {
           <Link
             href="/report"
             onClick={() => markRevealSeen()}
-            className="inline-flex min-h-11 items-center text-[14px] text-ink-2 hover:text-ink"
+            className="inline-flex min-h-11 shrink-0 items-center whitespace-pre text-[14px] text-ink-2 hover:text-ink"
           >
-            Skip to overview
+            Skip<span className="max-sm:sr-only"> to overview</span>
           </Link>
         </div>
       </header>
@@ -419,7 +419,7 @@ function OverallStage({
               <li key={metric} className="flex flex-col items-center gap-1 rounded-card bg-surface px-3 py-4">
                 <span className="text-[13px] font-medium text-ink-3">{METRIC_LABEL[metric]}</span>
                 <span
-                  className={`hg-h2 tabular-nums ${
+                  className={`hg-score hg-score-md ${
                     scoreTone(grade[metric].score) === "good" ? "text-good" : "text-warn"
                   }`}
                 >

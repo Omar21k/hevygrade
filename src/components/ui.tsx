@@ -1,5 +1,6 @@
 "use client";
 
+import { Logo } from "@/components/Logo";
 import Link from "next/link";
 import { useEffect, useRef, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 
@@ -42,15 +43,15 @@ export function TextLink({ className = "", ...props }: ComponentProps<typeof Lin
 
 export function Wordmark() {
   return (
-    <Link href="/" className="inline-flex min-h-11 items-center font-display text-[22px] font-bold tracking-[0.02em] text-brand">
-      HEVYGRADE
+    <Link href="/" className="inline-flex min-h-11 shrink-0 items-center text-ink">
+      <Logo className="h-7 max-[359px]:h-6" />
     </Link>
   );
 }
 
 export function DemoBadge() {
   return (
-    <span className="rounded-full bg-warn/15 px-2.5 py-0.5 text-[12px] font-medium leading-[18px] text-warn">
+    <span className="whitespace-nowrap rounded-full bg-warn/15 px-2.5 py-0.5 text-[12px] font-medium leading-[18px] text-warn">
       Demo report
     </span>
   );

@@ -171,7 +171,7 @@ function CardsStage({
               Some of this is seriously good.
             </p>
           ) : (
-            <p aria-hidden className="mt-2 min-h-[42px] md:min-h-[56px]" />
+            <p aria-hidden className="mt-2 min-h-[38px] md:min-h-[50px]" />
           )}
         </button>
       ) : null}
@@ -251,7 +251,9 @@ function CardView({
               {card.tag}
             </span>
           ) : null}
-          <span className="hg-pop mt-5 hg-h1 block text-ink [animation-delay:120ms]">
+          <span
+            className={`hg-pop mt-5 hg-h1 block text-ink [animation-delay:120ms] ${card.regions.length > 0 ? "hg-h1-compact" : ""}`}
+          >
             {card.title}
           </span>
           {card.detail ? (

@@ -363,7 +363,7 @@ export function PlanView() {
                           <span className="sr-only">to</span>
                         </>
                       )}
-                      <span className="hg-h3 text-ink">{after}</span>
+                      <span className="hg-score hg-score-sm text-ink">{after}</span>
                     </dd>
                     <dd className="col-span-2" aria-hidden>
                       <Blocks count={10} value={projection[metric]} tone={scoreTone(projection[metric])} />

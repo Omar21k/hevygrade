@@ -16,12 +16,12 @@ const geistMono = Geist_Mono({
 const barlowCondensed = Barlow_Condensed({
   variable: "--font-barlow-condensed",
   subsets: ["latin"],
-  weight: ["600", "700"],
+  weight: "600",
 });
 
 export const metadata: Metadata = {
   title: "Hevygrade",
-  description: "Understand your training. Know what to change next.",
+  description: "Unlock your full potential. Understand your training and know what to change next.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
