@@ -6,7 +6,7 @@ import { useEffect, useRef, type ComponentProps, type CSSProperties, type ReactN
 type Variant = "primary" | "secondary" | "ghost";
 
 const VARIANT: Record<Variant, string> = {
-  primary: "bg-ink text-bg hover:bg-white disabled:bg-raised disabled:text-ink-3",
+  primary: "bg-ink text-bg hover:bg-accent disabled:bg-raised disabled:text-ink-3",
   secondary: "bg-raised text-ink hover:bg-line disabled:text-ink-3 disabled:hover:bg-raised",
   ghost: "text-ink-2 hover:text-ink hover:bg-raised disabled:text-ink-3",
 };

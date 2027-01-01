@@ -15,6 +15,7 @@ import {
   tryGetExercise,
   type ExerciseSlot,
   type Grade,
+  type GrowthParts,
   type LagMap,
   type Plan,
   type PlannedChange,
@@ -206,6 +207,20 @@ function photoContext(region: RegionId, physique: PhysiqueResult | null): PhotoC
           ? "possibly-behind"
           : "in-line";
   return { kind: "seen", relation, limited: row.confidence < 0.7, note: row.note };
+}
+
+/** The one-line call on a muscle, e.g. "Overworked" or "Lagging". */
+export function muscleCall(row: RegionView): string {
+  if (row.effectiveSets > targetsFor(row.id, row.priority).mrv) return "Overworked";
+  if (row.priority === "lagging") {
+    const seenBehind = row.photo.kind === "seen" && (row.photo.relation === "behind" || row.photo.relation === "weaker");
+    return seenBehind || row.goalSource !== "you" ? "Lagging" : "Your priority";
+  }
+  if (row.effectiveSets === 0) return "Not trained";
+  if (row.status === "below-target") return "Undertrained";
+  if (row.status === "above-target") return "More work than it needs";
+  if (row.priority === "overdeveloped") return row.goalSource === "you" ? "Lower priority" : "Ahead of the rest";
+  return "On track";
 }
 
 export function photoContextLabel(photo: PhotoContext): string {
@@ -733,6 +748,11 @@ export function effectLabel(rec: Recommendation): string {
 
 // ---------------------------------------------------------------------------
 // Score explanations
+
+/** More logged lifts going up than down. Progression runs 0 to 2, where 1 is holding steady. */
+export function liftsAreClimbing(parts: GrowthParts): boolean {
+  return parts.progression !== null && parts.progression > 1;
+}
 
 export type MetricStory = {
   takeaway: string;

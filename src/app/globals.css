@@ -287,96 +287,22 @@ dialog::backdrop {
   }
 }
 
-/* Score suspense: the thinker ponders before each score. */
-@keyframes hg-ponder {
-  0%,
-  100% {
-    transform: rotate(-3deg);
-  }
-  50% {
-    transform: rotate(3deg);
-  }
-}
-
-@keyframes hg-brow {
-  0%,
-  60%,
-  100% {
-    transform: translateY(0);
-  }
-  75% {
-    transform: translateY(-3px);
-  }
-}
-
-@keyframes hg-think-dot {
-  0%,
-  100% {
-    opacity: 0.25;
-    transform: translateY(0);
-  }
-  40% {
-    opacity: 1;
-    transform: translateY(-3px);
-  }
-}
-
-@keyframes hg-glint {
-  0%,
-  55%,
-  100% {
+/* Score reveal: the explanation comes up into focus word by word. */
+@keyframes hg-word {
+  from {
     opacity: 0;
-  }
-  70% {
-    opacity: 0.9;
-  }
-}
-
-@keyframes hg-float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-4px);
+    transform: translateY(10px);
+    filter: blur(6px);
   }
 }
 
-.hg-ponder,
-.hg-brow,
-.hg-think-dot,
-.hg-float {
-  transform-box: fill-box;
-}
-
-.hg-ponder {
-  transform-origin: 50% 100%;
-  animation: hg-ponder 2.4s ease-in-out infinite;
-}
-
-.hg-brow {
-  animation: hg-brow 2.4s ease-in-out infinite;
-}
-
-.hg-think-dot {
-  transform-origin: center;
-  animation: hg-think-dot 1.2s ease-in-out infinite;
-}
-
-.hg-glint {
-  animation: hg-glint 2.6s ease-in-out infinite;
-}
-
-.hg-float {
-  animation: hg-float 3s ease-in-out infinite;
+.hg-word {
+  display: inline-block;
+  animation: hg-word 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hg-ponder,
-  .hg-brow,
-  .hg-think-dot,
-  .hg-glint,
-  .hg-float {
+  .hg-word {
     animation: none;
   }
 }

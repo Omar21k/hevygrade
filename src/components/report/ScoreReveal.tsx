@@ -8,6 +8,7 @@ import {
   METRIC_LABEL,
   METRIC_PROMPT,
   METRICS,
+  liftsAreClimbing,
   overviewHeadline,
   scoreStatus,
   scoreTone,
@@ -19,16 +20,11 @@ import { OVERALL_FLOOR_MARGIN, OVERALL_WEIGHTS, type Grade } from "@/scoring";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { ScoreRing } from "./ScoreRing";
+import { clipSrc, LEAVE_MS, PlateReveal, RisingWords, type PlateClip } from "./PlateReveal";
 import { StrengthsReveal } from "./StrengthsReveal";
-import { Thinker } from "./Thinker";
 
-/** Time the thinker ponders before a score shows. */
-const READ_MS = 2800;
-const COUNT_MS = 1100;
-/** The overall gets a longer build-up and a slower count. */
-const OVERALL_READ_MS = 3600;
-const OVERALL_COUNT_MS = 1700;
+/** The overall counts up more slowly. */
+const OVERALL_COUNT_MS = 2000;
 
 const STEPS = [...METRICS, "overall"] as const;
 type Step = (typeof STEPS)[number];
@@ -42,60 +38,36 @@ function isStep(value: string | null): value is Step {
   return value !== null && (STEPS as readonly string[]).includes(value);
 }
 
-/** What the thinker is "checking" before each score. */
-const THINKING: Record<Step, string[]> = {
-  coverage: ["Counting the sets you actually logged…", "Checking each muscle against its target…"],
-  growth: ["Seeing how often you hit each muscle…", "Checking whether your lifts are moving…"],
-  recovery: ["Looking for back-to-back heavy days…", "Making sure it's all recoverable…"],
-  overall: ["Weighing all three…", "Okay. Got it."],
-};
-
-/** Reading → counting → done on a timer; reduced motion goes straight to done. */
-function usePhases(readMs: number, countMs: number) {
-  const [reduced] = useState(prefersReducedMotion);
-  const [phase, setPhase] = useState<"reading" | "counting" | "done">(reduced ? "done" : "reading");
-  useEffect(() => {
-    if (reduced) return;
-    const toCount = window.setTimeout(() => setPhase("counting"), readMs);
-    const toDone = window.setTimeout(() => setPhase("done"), readMs + countMs);
-    return () => {
-      window.clearTimeout(toCount);
-      window.clearTimeout(toDone);
-    };
-  }, [reduced, readMs, countMs]);
-  return phase;
-}
+type RevealProps = { instant: boolean; landed: boolean; leaving: boolean; onLanded: () => void };
 
 function MetricStage({
   metric,
   score,
   story,
+  clip,
   headingRef,
+  reveal,
 }: {
   metric: Metric;
   score: number;
   story: MetricStory;
+  clip: PlateClip;
   headingRef: RefObject<HTMLHeadingElement | null>;
+  reveal: RevealProps;
 }) {
-  const phase = usePhases(READ_MS, COUNT_MS);
-
   return (
     <section className="mt-10 flex flex-col items-center text-center">
       <p className="hg-label">{METRIC_LABEL[metric]}</p>
       <h1 ref={headingRef} tabIndex={-1} className="hg-h2 mt-1 outline-none">
         {METRIC_PROMPT[metric]}
       </h1>
-      <div className="mt-8">
-        {phase === "reading" ? (
-          <Thinker lines={THINKING[metric]} duration={READ_MS} />
-        ) : (
-          <div className="hg-pop">
-            <ScoreRing score={score} duration={COUNT_MS} />
-          </div>
-        )}
+      <div className="mt-4 w-full">
+        <PlateReveal clip={clip} score={score} instant={reveal.instant} leaving={reveal.leaving} onLanded={reveal.onLanded} />
       </div>
-      {phase === "done" ? (
-        <div className="hg-rise flex w-full flex-col items-center">
+      {reveal.landed ? (
+        <div
+          className={`flex w-full flex-col items-center transition-opacity duration-200 ${reveal.instant ? "" : "hg-rise"} ${reveal.leaving ? "opacity-0!" : ""}`}
+        >
           <div className="mt-3 flex items-center gap-2">
             <StatusLabel tone={scoreTone(score)}>{scoreStatus(score)}</StatusLabel>
             {story.projected ? (
@@ -103,7 +75,9 @@ function MetricStage({
             ) : null}
           </div>
           {story.parts ? <ScoreParts parts={story.parts} /> : null}
-          <p className="mt-6 max-w-[520px] text-[17px] leading-[28px] text-ink">{story.takeaway}</p>
+          <p className="mt-6 max-w-[520px] text-[17px] leading-[28px] text-ink">
+            <RisingWords text={story.takeaway} still={reveal.instant} />
+          </p>
           {story.fullSplit ? (
             <p className="mt-4 max-w-[520px] text-ink-2">
               That&apos;s from what you logged. Your full saved split would score{" "}
@@ -133,7 +107,7 @@ function MetricStage({
         </div>
       ) : (
         <p className="sr-only" role="status">
-          {phase === "reading" ? `Reading ${METRIC_LABEL[metric]}` : `${METRIC_LABEL[metric]} ${score.toFixed(1)} out of 10`}
+          Working out your {METRIC_LABEL[metric].toLowerCase()} score
         </p>
       )}
     </section>
@@ -176,7 +150,16 @@ export function ScoreReveal() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const firstRender = useRef(true);
   const [strengthSeen, setStrengthSeen] = useState(false);
+  /** Steps whose score has landed; going back shows them without replaying. */
+  const [landedSteps, setLandedSteps] = useState<readonly Step[]>([]);
+  const onLanded = useCallback(
+    (step: Step) => setLandedSteps((steps) => (steps.includes(step) ? steps : [...steps, step])),
+    [],
+  );
   const markStrengthSeen = useCallback(() => setStrengthSeen(true), []);
+
+  const [reduced] = useState(prefersReducedMotion);
+  const next = index + 1 < STEPS.length ? STEPS[index + 1] : null;
 
   const physique = report.status === "ready" ? report.data.physique : null;
 
@@ -201,10 +184,12 @@ export function ScoreReveal() {
   }
 
   const { grade, stories, hevy } = report.data;
-  const last = index === STEPS.length - 1;
 
-  function go(next: "strength" | Step) {
-    router.push(next === "strength" ? "/reveal" : `/reveal?stage=${next}`, { scroll: false });
+  const clipFor = (step: Step): PlateClip =>
+    step !== "growth" ? step : liftsAreClimbing(grade.growth.parts) ? "growth-up" : "growth-flat";
+
+  function go(step: "strength" | Step) {
+    router.push(step === "strength" ? "/reveal" : `/reveal?stage=${step}`, { scroll: false });
   }
 
   function finish() {
@@ -263,23 +248,91 @@ export function ScoreReveal() {
                 ))}
               </ol>
             </nav>
-            <div key={stage}>
-              {stage === "overall" ? (
-                <OverallStage grade={grade} headingRef={headingRef} />
-              ) : (
-                <MetricStage metric={stage} score={grade[stage].score} story={stories[stage]} headingRef={headingRef} />
-              )}
-              <ScoreActions
-                index={index}
-                last={last}
-                delay={stage === "overall" ? OVERALL_READ_MS + OVERALL_COUNT_MS : READ_MS + COUNT_MS}
-                onBack={() => go(index === 0 ? "strength" : STEPS[index - 1])}
-                onNext={() => (last ? finish() : go(STEPS[index + 1]))}
-              />
-            </div>
+            <StepView
+              key={stage}
+              step={stage}
+              index={index}
+              grade={grade}
+              story={stage === "overall" ? null : stories[stage]}
+              clip={clipFor(stage)}
+              headingRef={headingRef}
+              still={reduced || landedSteps.includes(stage)}
+              onLanded={onLanded}
+              onBack={() => go(index === 0 ? "strength" : STEPS[index - 1])}
+              onNext={() => (next ? go(next) : finish())}
+            />
           </>
         )}
+        {/* Fetch the next clip while this one is being read. */}
+        {next && !reduced ? <video key={next} src={clipSrc(clipFor(next))} preload="auto" muted hidden aria-hidden /> : null}
       </main>
+    </div>
+  );
+}
+
+function StepView({
+  step,
+  index,
+  grade,
+  story,
+  clip,
+  headingRef,
+  still,
+  onLanded,
+  onBack,
+  onNext,
+}: {
+  step: Step;
+  index: number;
+  grade: Grade;
+  /** Null for the overall, which has no story of its own. */
+  story: MetricStory | null;
+  clip: PlateClip;
+  headingRef: RefObject<HTMLHeadingElement | null>;
+  /** Reduced motion, or this score was already revealed. Only read when the step opens. */
+  still: boolean;
+  onLanded: (step: Step) => void;
+  onBack: () => void;
+  onNext: () => void;
+}) {
+  const [instant] = useState(still);
+  const [landed, setLanded] = useState(still);
+  const [leaving, setLeaving] = useState(false);
+  const last = index === STEPS.length - 1;
+  const land = useCallback(() => {
+    setLanded(true);
+    onLanded(step);
+  }, [onLanded, step]);
+
+  // The ring turns back into iron before the next plate comes in.
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = window.setTimeout(onNext, LEAVE_MS);
+    return () => window.clearTimeout(timer);
+  }, [leaving, onNext]);
+
+  function forward() {
+    if (instant || last) return onNext();
+    setLeaving(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  const reveal: RevealProps = { instant, landed, leaving, onLanded: land };
+  return (
+    <div>
+      {step === "overall" || !story ? (
+        <OverallStage grade={grade} headingRef={headingRef} reveal={reveal} />
+      ) : (
+        <MetricStage
+          metric={step}
+          score={grade[step].score}
+          story={story}
+          clip={clip}
+          headingRef={headingRef}
+          reveal={reveal}
+        />
+      )}
+      <ScoreActions index={index} last={last} ready={landed} busy={leaving} onBack={onBack} onNext={forward} />
     </div>
   );
 }
@@ -287,26 +340,20 @@ export function ScoreReveal() {
 function ScoreActions({
   index,
   last,
-  delay,
+  ready,
+  busy,
   onBack,
   onNext,
 }: {
   index: number;
   last: boolean;
   /** Buttons wait until the score has landed. */
-  delay: number;
+  ready: boolean;
+  /** On the way to the next score. */
+  busy: boolean;
   onBack: () => void;
   onNext: () => void;
 }) {
-  const [reduced] = useState(prefersReducedMotion);
-  const [ready, setReady] = useState(reduced);
-
-  useEffect(() => {
-    if (reduced || ready) return;
-    const timer = window.setTimeout(() => setReady(true), delay);
-    return () => window.clearTimeout(timer);
-  }, [ready, reduced, delay]);
-
   if (!ready) return null;
 
   return (
@@ -315,7 +362,7 @@ function ScoreActions({
         <Button variant="secondary" onClick={onBack}>
           <Icon name="arrow-left" /> Back
         </Button>
-        <Button onClick={onNext}>
+        <Button onClick={onNext} disabled={busy}>
           {last ? "See my next steps" : `Next: ${STEP_LABEL[STEPS[index + 1]]}`} <Icon name="arrow-right" />
         </Button>
       </div>
@@ -327,8 +374,15 @@ function ScoreActions({
 }
 
 /** The last reveal: everything rolled into one number. */
-function OverallStage({ grade, headingRef }: { grade: Grade; headingRef: RefObject<HTMLHeadingElement | null> }) {
-  const phase = usePhases(OVERALL_READ_MS, OVERALL_COUNT_MS);
+function OverallStage({
+  grade,
+  headingRef,
+  reveal,
+}: {
+  grade: Grade;
+  headingRef: RefObject<HTMLHeadingElement | null>;
+  reveal: RevealProps;
+}) {
   const overall = grade.overall;
   const weighted = METRICS.reduce((sum, metric) => sum + OVERALL_WEIGHTS[metric] * grade[metric].score, 0);
   const weakest = METRICS.reduce((low, metric) => (grade[metric].score < grade[low].score ? metric : low), METRICS[0]);
@@ -340,21 +394,26 @@ function OverallStage({ grade, headingRef }: { grade: Grade; headingRef: RefObje
       <h1 ref={headingRef} tabIndex={-1} className="hg-h2 mt-1 outline-none">
         So, where does your training land?
       </h1>
-      <div className="mt-8">
-        {phase === "reading" ? (
-          <Thinker lines={THINKING.overall} duration={OVERALL_READ_MS} />
-        ) : (
-          <div className="hg-pop">
-            <ScoreRing score={overall} size={240} duration={OVERALL_COUNT_MS} />
-          </div>
-        )}
+      <div className="mt-4 w-full">
+        <PlateReveal
+          clip="overall"
+          score={overall}
+          size={244}
+          countMs={OVERALL_COUNT_MS}
+          plates={METRICS.map((metric) => grade[metric].score)}
+          instant={reveal.instant}
+          leaving={reveal.leaving}
+          onLanded={reveal.onLanded}
+        />
       </div>
-      {phase === "done" ? (
-        <div className="hg-rise flex w-full flex-col items-center">
+      {reveal.landed ? (
+        <div className={`flex w-full flex-col items-center ${reveal.instant ? "" : "hg-rise"}`}>
           <div className="mt-3">
             <StatusLabel tone={scoreTone(overall)}>{scoreStatus(overall)}</StatusLabel>
           </div>
-          <p className="mt-6 max-w-[520px] hg-h2 text-ink">{overviewHeadline(overall)}</p>
+          <p className="mt-6 max-w-[520px] hg-h2 text-ink">
+            <RisingWords text={overviewHeadline(overall)} still={reveal.instant} />
+          </p>
           <ul className="mt-8 grid w-full grid-cols-3 gap-2">
             {METRICS.map((metric) => (
               <li key={metric} className="flex flex-col items-center gap-1 rounded-card bg-surface px-3 py-4">
@@ -380,7 +439,7 @@ function OverallStage({ grade, headingRef }: { grade: Grade; headingRef: RefObje
         </div>
       ) : (
         <p className="sr-only" role="status">
-          {phase === "reading" ? "Adding up your overall score" : `Overall ${overall.toFixed(1)} out of 10`}
+          Adding up your overall score
         </p>
       )}
     </section>

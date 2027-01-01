@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
 import type { PhysiqueResult } from "./state";
 import { targetsFor } from "@/scoring/regions";
 import { getExercise } from "@/scoring/catalog";
-import { buildReport, focusRegions, needsAttention, strengthReveal } from "./view";
+import {
+  liftsAreClimbing, buildReport, focusRegions, muscleCall, needsAttention, strengthReveal } from "./view";
 
 const split = fixtures.laggingUpperChest;
 const hevy: HevyPayload = {
@@ -134,6 +135,26 @@ describe("combined photo + training read", () => {
   });
 });
 
+describe("the one-line call on a muscle", () => {
+  const { regions } = report(photosFlagging(["lats"]), { chest_upper: "lagging" });
+  const row = (id: RegionId, changes = {}) => ({ ...regions.find((item) => item.id === id)!, ...changes });
+
+  it("says lagging for photos and keeps your own goals apart", () => {
+    expect(muscleCall(row("lats"))).toBe("Lagging");
+    expect(muscleCall(row("chest_upper"))).toBe("Your priority");
+  });
+
+  it("follows weekly sets, and calls a muscle overworked only past its recovery limit", () => {
+    const { low, high, mrv } = targetsFor("biceps", "maintain");
+    const at = (sets: number, status: string) => muscleCall(row("biceps", { effectiveSets: sets, status }));
+    expect(at(0, "below-target")).toBe("Not trained");
+    expect(at(low - 1, "below-target")).toBe("Undertrained");
+    expect(at(low, "on-track")).toBe("On track");
+    expect(at(high + 1, "above-target")).toBe("More work than it needs");
+    expect(at(mrv + 1, "above-target")).toBe("Overworked");
+  });
+});
+
 describe("muscles that look behind despite the volume", () => {
   // A muscle this split already trains past the normal target.
   const trainedHard = report(null).regions.find(
@@ -211,5 +232,19 @@ describe("without photos", () => {
     const labels = recommendations.flatMap((rec) => rec.evidence.map((item) => item.label));
     expect(labels).not.toContain("Photos");
     expect(labels).toContain("Your goal");
+  });
+});
+
+describe("liftsAreClimbing", () => {
+  const parts = { volume: 3, frequency: 1.5, selection: 1.5 };
+
+  it("only says yes when more logged lifts are going up than down", () => {
+    expect(liftsAreClimbing({ ...parts, progression: 1.4 })).toBe(true);
+    expect(liftsAreClimbing({ ...parts, progression: 1 })).toBe(false);
+    expect(liftsAreClimbing({ ...parts, progression: 0.2 })).toBe(false);
+  });
+
+  it("says no when there are no logged workouts to read", () => {
+    expect(liftsAreClimbing({ ...parts, progression: null })).toBe(false);
   });
 });

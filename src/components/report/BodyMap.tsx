@@ -106,7 +106,7 @@ function Figure({
   fills: Partial<Record<RegionId, MuscleFill>>;
   active?: RegionId | null;
   onPick?: (id: RegionId) => void;
-  onHover?: (id: RegionId | null) => void;
+  onHover?: (id: RegionId | null, shape?: SVGElement) => void;
 }) {
   const clipId = useId();
   const muscles = (Object.entries(view.muscles) as [RegionId, string[]][]).filter(([id]) => fills[id]);
@@ -147,7 +147,7 @@ function Figure({
             // The drawing's shorts are nearly black, so glutes are laid over instead.
             style={{ mixBlendMode: shape.id === "glutes" ? "overlay" : "multiply" }}
             onClick={onPick ? () => onPick(shape.id) : undefined}
-            onPointerEnter={onHover ? () => onHover(shape.id) : undefined}
+            onPointerEnter={onHover ? (event) => onHover(shape.id, event.currentTarget) : undefined}
             onPointerLeave={onHover ? () => onHover(null) : undefined}
           />
         ))}
@@ -170,7 +170,7 @@ export function BodyMap({
   fills: Partial<Record<RegionId, MuscleFill>>;
   active?: RegionId | null;
   onPick?: (id: RegionId) => void;
-  onHover?: (id: RegionId | null) => void;
+  onHover?: (id: RegionId | null, shape?: SVGElement) => void;
   className?: string;
 }) {
   return (

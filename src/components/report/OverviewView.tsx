@@ -17,13 +17,12 @@ import {
   type Metric,
 } from "@/report/view";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { BodyMap, BodyMapLegend } from "./BodyMap";
 import { ChangeRows } from "./ChangeRows";
+import { MuscleFeedbackMap } from "./MuscleFeedbackMap";
 import { OverallExplanation, ReportDetailsPanel, ScoreExplanation } from "./ReportDialogs";
 import { recAnchor } from "./recAnchor";
-import { countStatuses, formatSets, statusTone } from "./regionDisplay";
+import { formatSets, statusTone } from "./regionDisplay";
 
 function cardDetail(metric: Metric, data: ReturnType<typeof useReadyReport>): string {
   if (metric === "coverage") {
@@ -96,7 +95,6 @@ function ScoreRow({
 }
 
 export function OverviewView() {
-  const router = useRouter();
   const data = useReadyReport();
   const { grade, regions, recommendations } = data;
   const [openMetric, setOpenMetric] = useState<Metric | null>(null);
@@ -105,7 +103,6 @@ export function OverviewView() {
   const focus = focusRegions(regions);
   const axisMax = volumeAxisMax(regions);
   const fromPhotos = regions.some((row) => row.photo.kind !== "no-photos");
-  const fills = Object.fromEntries(regions.map((row) => [row.id, row.status]));
   const [first, ...rest] = recommendations;
 
   return (
@@ -163,17 +160,7 @@ export function OverviewView() {
           </button>
         </div>
 
-        <figure className="flex flex-col items-center justify-center gap-4">
-          <BodyMap
-            fills={fills}
-            onPick={(id) => router.push(`/report/regions?open=${id}`)}
-            className="h-[300px] min-[420px]:h-[340px] sm:h-[400px] lg:h-[380px]"
-          />
-          <figcaption className="flex flex-col items-center gap-1 text-center">
-            <span className="text-[15px] font-medium text-ink">Your weekly sets against each muscle&apos;s target</span>
-            <BodyMapLegend counts={countStatuses(regions)} />
-          </figcaption>
-        </figure>
+        <MuscleFeedbackMap regions={regions} recommendations={recommendations} />
         </div>
       </section>
 

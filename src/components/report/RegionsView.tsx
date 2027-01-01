@@ -392,7 +392,7 @@ export function RegionsView() {
               aria-pressed={filter === item.id}
               onClick={() => setFilter(item.id)}
               className={`min-h-11 rounded-control px-4 text-[14px] font-medium transition-colors ${
-                filter === item.id ? "bg-ink text-bg" : "bg-surface text-ink-2 hover:bg-raised hover:text-ink"
+                filter === item.id ? "bg-ink text-bg hover:bg-accent" : "bg-surface text-ink-2 hover:bg-raised hover:text-ink"
               }`}
             >
               {item.label}
