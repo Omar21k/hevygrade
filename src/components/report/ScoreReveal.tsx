@@ -177,7 +177,16 @@ export function ScoreReveal() {
   }, [stage]);
 
   const readyData = report.status === "ready" ? report.data : null;
-  const strengths = useMemo(() => strengthReveal(readyData?.physique ?? null), [readyData]);
+  const strengths = useMemo(
+    () =>
+      strengthReveal(
+        readyData?.physique ?? null,
+        readyData
+          ? { regions: readyData.regions, logged: readyData.scoring.split.source === "logged" }
+          : undefined,
+      ),
+    [readyData],
+  );
 
   if (report.status !== "ready" || !physique) {
     return <div className="flex flex-1 items-center justify-center text-ink-2">Loading your scores…</div>;

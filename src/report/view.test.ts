@@ -90,7 +90,37 @@ describe("combined photo + training read", () => {
       "Quads have sweep.",
     ]);
     expect(reveal.cards[0].tag).toBe("Side delts · Front photo");
-    expect(reveal.cards[1].tag).toBe("Back photo");
+    expect(reveal.cards[1].tag).toBe("Whole physique · Back photo");
+  });
+
+  it("backs a strength with the training behind it, and stays quiet when there's too little", () => {
+    const graded = photosFlagging([]);
+    graded.assessment!.strengths = [
+      { title: "Lats for days.", detail: "Wide from the back.", regions: ["lats"], view: "back" },
+      { title: "That taper is real.", detail: "Shoulders to waist.", regions: [], view: "back" },
+    ];
+    const { regions: rows } = report(graded);
+    const trainingFor = (sets: number, logged: boolean) => {
+      const reveal = strengthReveal(graded, {
+        logged,
+        regions: rows.map((row) =>
+          row.id === "lats"
+            ? {
+                ...row,
+                effectiveSets: sets,
+                contributions: [
+                  { name: "Barbell Row", days: ["Pull"], directSets: 0, indirectSets: 4 },
+                  { name: "Lat Pulldown", days: ["Pull"], directSets: 10, indirectSets: 0 },
+                ],
+              }
+            : row,
+        ),
+      });
+      return reveal.kind === "cards" ? reveal.cards.map((card) => card.training) : [];
+    };
+    expect(trainingFor(14, true)).toEqual([{ label: "You logged", text: "14 sets a week, mostly Lat Pulldown" }, null]);
+    expect(trainingFor(14, false)[0]?.label).toBe("You planned");
+    expect(trainingFor(2, true)[0]).toBeNull();
   });
 
   it("says so when the read found no strengths, and when there were no photos", () => {

@@ -1322,6 +1322,8 @@ export type StrengthCard = {
   tag: string | null;
   /** Muscles it's about. Empty for whole-physique strengths. */
   regions: RegionId[];
+  /** The training behind it. Null when too little was logged to have built it. */
+  training: { label: string; text: string } | null;
 };
 
 export type StrengthReveal =
@@ -1339,12 +1341,39 @@ function strengthTag(regions: RegionId[], view: PhysiqueView | undefined): strin
   if (regions.length > 0) {
     parts.push(joinNames([...new Set(regions.slice(0, 2).map((region) => REGION_META[region].label))]));
   }
-  if (view) parts.push(VIEW_LABEL[view]);
+  if (view) {
+    if (regions.length === 0) parts.push("Whole physique");
+    parts.push(VIEW_LABEL[view]);
+  }
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
+/**
+ * What trained a strength, e.g. "14 sets a week, mostly Lat Pulldown". Uses the
+ * card's best-trained muscle, and only when it gets at least the minimum that
+ * grows it: less than that isn't what built it.
+ */
+function strengthTraining(
+  regions: RegionId[],
+  rows: RegionView[],
+  logged: boolean,
+): StrengthCard["training"] {
+  const row = rows
+    .filter((item) => regions.includes(item.id) && item.effectiveSets >= REGION_META[item.id].landmarks.mev)
+    .sort((a, b) => b.effectiveSets - a.effectiveSets)[0];
+  const top = row?.contributions.find((item) => item.directSets > 0);
+  if (!row || !top) return null;
+  const total = row.contributions.reduce((sum, item) => sum + item.directSets + item.indirectSets, 0);
+  const share = (top.directSets + top.indirectSets) / total;
+  const muscle = regions.length > 1 ? ` for ${row.name.toLowerCase()}` : "";
+  return {
+    label: logged ? "You logged" : "You planned",
+    text: `${formatSets(row.effectiveSets)} sets a week${muscle}, ${share > 0.5 ? "mostly" : "led by"} ${top.name}`,
+  };
+}
+
 /** Older saved reads have no written strengths, so fall back to region praise. */
-function strengthsFromScores(physique: PhysiqueResult, developments: RegionDevelopment[]): StrengthCard[] {
+function strengthsFromScores(physique: PhysiqueResult, developments: RegionDevelopment[]): Omit<StrengthCard, "training">[] {
   const rows = developments.filter(
     (row) => row.confidence >= 0.55 && Number.isFinite(row.development) && PHOTO_PRAISE[row.region],
   );
@@ -1359,7 +1388,7 @@ function strengthsFromScores(physique: PhysiqueResult, developments: RegionDevel
     )
     .sort((a, b) => b.development - a.development);
 
-  const cards: StrengthCard[] = [];
+  const cards: Omit<StrengthCard, "training">[] = [];
   const used = new Set<string>();
   for (const row of strong) {
     const title = PHOTO_PRAISE[row.region];
@@ -1373,9 +1402,12 @@ function strengthsFromScores(physique: PhysiqueResult, developments: RegionDevel
 /**
  * What already looks good in the photos, shown before the scores. Every real
  * strength the read found, never one the photos flag as behind. Training
- * volume does not count as a compliment here.
+ * volume never earns a compliment here; it only explains one.
  */
-export function strengthReveal(physique: PhysiqueResult | null): StrengthReveal {
+export function strengthReveal(
+  physique: PhysiqueResult | null,
+  training: { regions: RegionView[]; logged: boolean } = { regions: [], logged: false },
+): StrengthReveal {
   if (!physique || physique.status !== "graded") {
     return { kind: "message", message: "No photos this time, so this stays quiet. The scores come from your training." };
   }
@@ -1387,7 +1419,7 @@ export function strengthReveal(physique: PhysiqueResult | null): StrengthReveal 
     };
   }
 
-  let cards: StrengthCard[];
+  let cards: Omit<StrengthCard, "training">[];
   if (assessment.strengths) {
     const graded = new Map(
       assessment.developments
@@ -1416,7 +1448,13 @@ export function strengthReveal(physique: PhysiqueResult | null): StrengthReveal 
       message: "Nothing in the photos stands out ahead of the rest yet. The scores get into where the work goes.",
     };
   }
-  return { kind: "cards", cards };
+  return {
+    kind: "cards",
+    cards: cards.map((card) => ({
+      ...card,
+      training: strengthTraining(card.regions, training.regions, training.logged),
+    })),
+  };
 }
 
 export function overviewSubline(regions: RegionView[], recommendations: Recommendation[] = []): string {

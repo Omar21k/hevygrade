@@ -2,8 +2,8 @@
 
 import { Button, Icon } from "@/components/ui";
 import type { StrengthCard, StrengthReveal } from "@/report/view";
-import { useEffect, useState, type RefObject } from "react";
-import { BodyMap } from "./BodyMap";
+import { Fragment, useEffect, useState, type RefObject } from "react";
+import { RisingWords } from "./PlateReveal";
 
 /** Two beats of build-up before the first card. */
 const INTRO_BEAT_MS = 1100;
@@ -21,7 +21,8 @@ function prefersReducedMotion(): boolean {
 }
 
 function dwellFor(card: StrengthCard): number {
-  return CARD_BASE_MS + Math.min(card.detail.length * CARD_PER_CHAR_MS, CARD_MAX_EXTRA_MS);
+  const proof = card.detail.length + (card.training?.text.length ?? 0);
+  return CARD_BASE_MS + Math.min(proof * CARD_PER_CHAR_MS, CARD_MAX_EXTRA_MS);
 }
 
 function nextPhase(current: Phase, total: number): Phase {
@@ -151,7 +152,7 @@ function CardsStage({
       </h1>
       <p className="sr-only" aria-live="polite">
         {current
-          ? `Strength ${phase.kind === "card" ? phase.index + 1 : ""} of ${total}: ${current.title} ${current.detail}`
+          ? `Strength ${phase.kind === "card" ? phase.index + 1 : ""} of ${total}: ${current.title} ${current.detail}${current.training ? ` ${current.training.label} ${current.training.text}.` : ""}`
           : ""}
       </p>
 
@@ -167,7 +168,7 @@ function CardsStage({
             We looked closely.
           </p>
           {introBeat >= 1 ? (
-            <p className="hg-swap mt-2 hg-h1 text-brand">
+            <p className="hg-swap mt-2 hg-h1 text-good">
               Some of this is seriously good.
             </p>
           ) : (
@@ -199,7 +200,7 @@ function Dots({ index, total }: { index: number; total: number }) {
         <span
           key={position}
           className={`h-3 w-2 rounded-[2px] transition-colors duration-300 ${
-            position < index ? "bg-brand/60" : position === index ? "hg-pip bg-brand" : "bg-line"
+            position < index ? "bg-good/60" : position === index ? "hg-pip bg-good" : "bg-line"
           }`}
         />
       ))}
@@ -221,6 +222,10 @@ function CardView({
   onSkip: () => void;
 }) {
   const last = index === total - 1;
+  const proof = [
+    ...(card.detail ? [{ label: "We saw", text: card.detail }] : []),
+    ...(card.training ? [card.training] : []),
+  ];
   return (
     <div className="flex flex-1 flex-col">
       <div className="flex items-center justify-between gap-4">
@@ -234,36 +239,28 @@ function CardView({
         type="button"
         onClick={onNext}
         aria-label={last ? "See all strengths" : "Next strength"}
-        className="group relative mt-6 flex min-h-[340px] w-full cursor-pointer flex-col justify-center overflow-hidden rounded-card bg-surface px-6 py-10 text-left outline-none focus-visible:ring-2 focus-visible:ring-accent md:px-10"
+        className="relative mt-6 flex min-h-[400px] w-full cursor-pointer flex-col overflow-hidden rounded-card border border-good/25 bg-surface px-6 py-7 text-left outline-none focus-visible:ring-2 focus-visible:ring-accent md:min-h-[430px] md:px-9 md:py-8"
       >
-        <span aria-hidden className="hg-glow pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-brand/25 blur-3xl" />
-        {card.regions.length > 0 ? (
-          <span aria-hidden className="hg-rise relative mb-6 block self-center md:absolute md:right-8 md:top-1/2 md:mb-0 md:-translate-y-1/2">
-            <BodyMap
-              fills={Object.fromEntries(card.regions.map((id) => [id, "strength" as const]))}
-              className="h-[200px] md:h-[210px]"
-            />
-          </span>
-        ) : null}
-        <span aria-hidden className={`relative flex flex-col ${card.regions.length > 0 ? "md:max-w-[250px]" : ""}`}>
+        <span aria-hidden className="hg-glow pointer-events-none absolute -right-20 -top-24 h-80 w-80 rounded-full bg-good/60 blur-3xl" />
+        <span aria-hidden className="relative flex flex-1 flex-col">
           {card.tag ? (
-            <span className="hg-pop self-start rounded-full bg-brand/15 px-3 py-1 text-[12px] font-medium leading-[18px] text-brand">
-              {card.tag}
-            </span>
+            <span className="hg-rise text-[14px] font-medium leading-[20px] text-good">{card.tag}</span>
           ) : null}
-          <span
-            className={`hg-pop mt-5 hg-h1 block text-ink [animation-delay:120ms] ${card.regions.length > 0 ? "hg-h1-compact" : ""}`}
-          >
-            {card.title}
+          <span className="hg-h1 mt-3 block text-ink">
+            <RisingWords text={card.title} still={false} />
           </span>
-          {card.detail ? (
-            <span className="hg-rise mt-4 block max-w-[480px] text-[17px] leading-[27px] text-ink-2 [animation-delay:650ms]">
-              {card.detail}
+          {proof.length > 0 ? (
+            <span className="mt-auto block pt-10">
+              <span className="hg-rise grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 border-t border-line pt-4 text-[15px] leading-[23px] text-ink-2 [animation-delay:650ms] md:gap-x-6">
+                {proof.map((row) => (
+                  <Fragment key={row.label}>
+                    <span className="font-medium text-ink-3">{row.label}</span>
+                    <span>{row.text}</span>
+                  </Fragment>
+                ))}
+              </span>
             </span>
           ) : null}
-        </span>
-        <span aria-hidden className="relative mt-8 text-[13px] text-ink-3 transition-colors group-hover:text-ink-2">
-          {last ? "Tap to see them all" : "Tap for the next one"}
         </span>
       </button>
 
@@ -294,7 +291,7 @@ function Recap({ cards, animate, onNext }: { cards: StrengthCard[]; animate: boo
             className={`${animate ? "hg-rise" : ""} flex gap-4 rounded-card bg-surface px-5 py-4`}
             style={delay(position)}
           >
-            <span aria-hidden className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] bg-brand/15 text-[13px] font-semibold text-brand">
+            <span aria-hidden className="mt-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] bg-good/15 text-[13px] font-semibold text-good">
               {position + 1}
             </span>
             <span className="flex min-w-0 flex-col">

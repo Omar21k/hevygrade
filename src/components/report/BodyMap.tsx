@@ -4,7 +4,7 @@ import type { RegionStatus } from "@/report/view";
 import type { RegionId } from "@/scoring";
 import { useId } from "react";
 
-export type MuscleFill = RegionStatus | "focus" | "strength";
+export type MuscleFill = RegionStatus | "focus";
 
 const FILL: Record<MuscleFill, string> = {
   "below-target": "var(--yellow)",
@@ -12,7 +12,6 @@ const FILL: Record<MuscleFill, string> = {
   "above-target": "var(--orange)",
   "insufficient-data": "var(--text-muted)",
   focus: "var(--blue)",
-  strength: "var(--brand)",
 };
 
 /** The fill multiplies over a white drawing, so a muscle steps back by going darker, not more transparent. */
