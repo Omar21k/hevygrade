@@ -6,8 +6,8 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { clips } from "./clips.mts";
-const [out, name, samples = "40", times] = process.argv.slice(2), N = +samples, FPS = 30, SHUTTER = 0.22, W = 960, H = 600;
-const clip = clips[name], port = 9400 + (process.pid % 500), dir = resolve(out, name);
+const [out, name, samples = "40", times] = process.argv.slice(2), N = +samples, FPS = 30, SHUTTER = 0.22;
+const clip = clips[name], [W, H] = (clip.size || [960, 600]).map((v) => Math.round(v * (+process.env.SCALE || 1))), port = 9400 + (process.pid % 500), dir = resolve(out, name);
 mkdirSync(dir, { recursive: true });
 const chrome = spawn(process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--use-angle=metal", "--enable-gpu", "--allow-file-access-from-files", `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), "plate-"))}`, "file://" + resolve(import.meta.dirname, "renderer.html")], { stdio: "ignore" });
 try {

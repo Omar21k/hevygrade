@@ -312,3 +312,49 @@ dialog::backdrop {
   -webkit-mask-image: linear-gradient(transparent, #000 9%, #000 88%, transparent);
   mask-image: linear-gradient(transparent, #000 9%, #000 88%, transparent);
 }
+
+/* Landing picture. Narrow: the table sits at the bottom, cropped to the bar and plates. */
+.hg-table {
+  height: min(135vw, 100svh);
+  left: 100%;
+  top: 100%;
+  transform: translate(-77.4%, -88%);
+  -webkit-mask-image: linear-gradient(transparent, #000 16%);
+  mask-image: linear-gradient(transparent, #000 16%);
+}
+
+/* Wide: it fills the page and the camera's center is the page's center. */
+@media (min-width: 1024px) {
+  .hg-table {
+    height: max(min(1000px, 78.125vw), 100svh, 52.1vw);
+    left: 50%;
+    top: 50%;
+    transform: translate(-40%, -50%);
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+}
+
+/* The same picture with dimmer yellow, faded in and out over the plates on the table. */
+.hg-breathe {
+  background: url(/landing/table-low.webp) center / 100% 100%;
+  -webkit-mask-image: radial-gradient(ellipse 20% 17% at 50.5% 61.5%, #000 75%, transparent);
+  mask-image: radial-gradient(ellipse 20% 17% at 50.5% 61.5%, #000 75%, transparent);
+  animation: hg-breathe 5s ease-in-out 0.7s infinite backwards;
+}
+
+@keyframes hg-breathe {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hg-breathe {
+    display: none;
+  }
+}

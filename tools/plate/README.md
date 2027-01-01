@@ -6,7 +6,13 @@ them live (`PlateReveal.tsx`, `overallPaint.ts`).
 
 - `clips.mts`: the camera and plate moves, in seconds. The overall clip's moves live in
   `src/components/report/plateMotion.ts`, because the app uses the same numbers to paint the rims.
-- `renderer.html`: the plate, bar, floor and light.
+- `renderer.html`: the plate, bar, floor, table and light.
+
+The landing page has two clips of its own, `table` (plays while the line types) and `table-go` (through the plate,
+on "Find out"). They go to `public/landing`. `src/components/landing/tableMotion.ts` holds the timing the app shares
+with them: change it and render both again. `table-rest` and `table-low` are stills of the resting picture, with
+bright and dim yellow: render them with `SCALE=2` and 400 samples, because people look at them for longest. Save
+them as `.webp` next to the clips. `SCALE=0.3` in front of a render makes a quick draft.
 
 Needs Node 24+, Chrome and ffmpeg.
 

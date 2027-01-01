@@ -2,9 +2,9 @@
 <script id="fs" type="x">#version 300 es
 precision highp float; precision highp int;
 uniform sampler2D prev,txt; uniform int fr; uniform vec2 res; uniform vec3 eye,at,upv; uniform float fov,ap,foc,roll;
-uniform int np; uniform vec4 P[5]; uniform mat3 R[5]; uniform float S[5];
-uniform float VA[5];uniform vec3 PA[5];uniform float split,enam,showbar,floorOn,barEnd,collar; uniform vec3 Lp,Lu,Lv; uniform float Li; uniform float amb;
-uniform vec3 V[5]; vec3 PP[5]; // V: how far a plate moves during one sample, so streaks are smooth
+uniform int np; uniform vec4 P[7]; uniform mat3 R[7]; uniform float S[7];
+uniform float VA[7];uniform vec3 PA[7];uniform float split,enam,showbar,floorOn,barEnd,collar; uniform vec3 Lp,Lu,Lv; uniform float Li; uniform float amb,lensx,tabOn;uniform vec3 Tc,Th;
+uniform vec3 V[7]; vec3 PP[7]; // V: how far a plate moves during one sample, so streaks are smooth
 out vec4 o; uint s;
 float rnd(){s=s*747796405u+2891336453u;uint w=((s>>((s>>28u)+4u))^s)*277803737u;return float((w>>22u)^w)/4294967296.;}
 float h3(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
@@ -24,11 +24,16 @@ float bar(vec3 p){float r=length(p.xy);if(r>.4)return r-.2;float d=bx(vec2(r,p.z
  d=max(d,-bx(vec2(r,p.z),vec2(0,barEnd),vec2(.082,.012),.004));d=min(d,bx(vec2(r,p.z),vec2(0,barEnd-.01),vec2(.035,.016),.008));
  d=min(d,bx(vec2(r,p.z),vec2(0,collar-.2),vec2(.185,.075),.018));
  return min(d,bx(vec2(r,p.z),vec2(0,collar-3.2),vec2(.062,3.),.004));}
-bool near_[5];
+float b3(vec3 p,vec3 b,float r){vec3 q=abs(p)-b+r;return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.)-r;}
+bool tabNear;
+float table(vec3 p){vec3 q=p-Tc;float d=b3(q+vec3(0,.11,0),vec3(Th.x,.11,Th.z),.03);if(q.y>.6)return d;d=min(d,b3(q+vec3(0,.42,0),vec3(Th.x-.28,.22,Th.z-.28),.01));
+ vec3 l=vec3(abs(q.x)-Th.x+.34,q.y+1.9,abs(q.z)-Th.z+.34);return min(d,b3(l,vec3(.15,1.7,.15),.02));}
+bool near_[7];
 // Skip plates this ray can't reach: their slab and bounding sphere don't overlap along it.
-void cull(vec3 ro,vec3 rd){for(int i=0;i<np;i++){vec3 o_=(ro-PP[i])*R[i]/S[i],d=rd*R[i];float iz=1./(abs(d.z)<1e-5?1e-5:d.z);float a=(-.12-o_.z)*iz,b=(.12-o_.z)*iz;float lo=max(min(a,b),0.),hi=max(a,b);float h=dot(o_,d),q=h*h-dot(o_,o_)+1.05;near_[i]=false;if(q>0.){q=sqrt(q);near_[i]=max(lo,-h-q)<=min(hi,-h+q);}}}
+void cull(vec3 ro,vec3 rd){tabNear=false;if(tabOn>0.){vec3 iv=1./(rd+vec3(1e-6)),a=(Tc+vec3(0,-1.9,0)-vec3(Th.x+.05,1.95,Th.z+.05)-ro)*iv,b=(Tc+vec3(0,-1.9,0)+vec3(Th.x+.05,1.95,Th.z+.05)-ro)*iv,lo=min(a,b),hi=max(a,b);tabNear=max(max(lo.x,lo.y),max(lo.z,0.))<=min(hi.x,min(hi.y,hi.z));}
+ for(int i=0;i<np;i++){vec3 o_=(ro-PP[i])*R[i]/S[i],d=rd*R[i];float iz=1./(abs(d.z)<1e-5?1e-5:d.z);float a=(-.12-o_.z)*iz,b=(.12-o_.z)*iz;float lo=max(min(a,b),0.),hi=max(a,b);float h=dot(o_,d),q=h*h-dot(o_,o_)+1.05;near_[i]=false;if(q>0.){q=sqrt(q);near_[i]=max(lo,-h-q)<=min(hi,-h+q);}}}
 float map(vec3 p,out int id){float d=1e3;id=0;for(int i=0;i<np;i++){if(!near_[i])continue;vec3 q=(p-PP[i])*R[i]/S[i];float e=plate(q)*S[i];if(e<d){d=e;id=10+i;}}
- if(showbar>0.){float e=bar(p);if(e<d){d=e;id=1;}} if(floorOn>0.){float e=p.y;if(e<d){d=e;id=2;}} return d;}
+ if(showbar>0.){float e=bar(p);if(e<d){d=e;id=1;}} if(tabNear){float e=table(p);if(e<d){d=e;id=3;}} if(floorOn>0.){float e=p.y;if(e<d){d=e;id=2;}} return d;}
 vec3 nrm(vec3 p){int i;vec2 e=vec2(.0007,0);return normalize(vec3(map(p+e.xyy,i)-map(p-e.xyy,i),map(p+e.yxy,i)-map(p-e.yxy,i),map(p+e.yyx,i)-map(p-e.yyx,i)));}
 bool march(vec3 ro,vec3 rd,float mx,out float t,out int id){cull(ro,rd);t=.002;for(int i=0;i<220;i++){float d=map(ro+rd*t,id);if(d<.0004*(1.+t*.3))return true;t+=d;if(t>mx)break;}return false;}
 bool lit(vec3 ro,vec3 rd,out float t){vec3 n=normalize(cross(Lu,Lv));t=dot(Lp-ro,n)/dot(rd,n);if(t<=0.)return false;vec3 h=ro+rd*t-Lp;return abs(dot(h,normalize(Lu)))<length(Lu)&&abs(dot(h,normalize(Lv)))<length(Lv);}
@@ -38,11 +43,11 @@ vec3 brdf(vec3 n,vec3 v,vec3 l,vec3 alb,vec3 F0,float a2,float ro_,float ps,floa
  pdf=ps*D*nh/(4.*vh)+(1.-ps)*nl/3.14159;return alb/3.14159*nl+F*D*G/(4.*nv);}
 void main(){ivec2 px=ivec2(gl_FragCoord.xy);s=uint(px.x)*1973u+uint(px.y)*9277u+uint(fr)*26699u+1u;rnd();rnd();
  float tj=rnd()-.5;for(int i=0;i<np;i++)PP[i]=P[i].xyz+V[i]*tj;
- vec2 uv=((gl_FragCoord.xy+vec2(rnd(),rnd())-.5)*2.-res)/res.y;
+ vec2 uv=((gl_FragCoord.xy+vec2(rnd(),rnd())-.5)*2.-res)/res.y;uv.x+=lensx;
  vec3 f=normalize(at-eye),r=normalize(cross(f,upv)),u=cross(r,f);float cr=cos(roll),sr=sin(roll);vec3 r2=r*cr+u*sr;u=u*cr-r*sr;r=r2;
  vec3 rd=normalize(f+(uv.x*r+uv.y*u)*tan(fov*.5));vec3 fp=eye+rd*(foc/dot(rd,f));float a=rnd()*6.2831853,q=sqrt(rnd())*ap;vec3 ro=eye+(r*cos(a)+u*sin(a))*q;rd=normalize(fp-ro);
  vec3 c=vec3(0),th=vec3(1);float last=0.;vec3 LC=vec3(1.,.955,.89)*Li;vec3 Ln=normalize(cross(Lu,Lv));float La=4.*length(Lu)*length(Lv);
- for(int b=0;b<4;b++){float t,tl;int id;bool h=march(ro,rd,24.,t,id);bool l=lit(ro,rd,tl);
+ for(int b=0;b<4;b++){float t,tl;int id;bool h=march(ro,rd,46.,t,id);bool l=lit(ro,rd,tl);
   if(l&&(!h||tl<t)){if(b>0){float pl=tl*tl/(La*abs(dot(rd,Ln)));c+=th*LC*last*last/(last*last+pl*pl);}break;} if(!h){if(b>0)c+=th*amb*vec3(.8,.9,1.)*(.35+.65*max(rd.y,0.));break;}
   vec3 p=ro+rd*t,n=nrm(p);vec3 alb=vec3(.02),F0=vec3(.04);float ro_=.5,fk=1.;
   if(id>=10){int i=id-10;vec3 w=(p-PP[i])*R[i]/S[i];float rr=length(w.xy);float g=ns(w*60.)*.6+ns(w*130.)*.4;float big=ns(w*5.);
@@ -52,9 +57,11 @@ void main(){ivec2 px=ivec2(gl_FragCoord.xy);s=uint(px.x)*1973u+uint(px.y)*9277u+
    if(raised>0.){F0=mix(F0,vec3(.80,.79,.76),raised);ro_=mix(ro_,.34,raised);}
    if(rr>.845){F0=mix(F0,vec3(.60,.59,.57),.75);ro_-=.06;}
    float a10=fract(atan(w.x,w.y)/6.2831853+1.)*10.;
-   float val=VA[i];vec3 paint=PA[i];float gp=abs(fract(a10+.5)-.5)/10.*6.2831853*rr;if(val>=0.&&w.z>.0&&rr>.845){bool on=a10<val&&(w.z>.075||gp>.03);vec3 A2=on?paint*(.94+.06*big):vec3(.03),F2=vec3(on?.045:.10);float r2_=on?.30+.1*g:.5;alb=mix(alb,A2,enam);F0=mix(F0,F2,enam);ro_=mix(ro_,r2_,enam);}
+   float val=VA[i];vec3 paint=PA[i];float gp=abs(fract(a10+.5)-.5)/10.*6.2831853*rr;if(val>=0.&&w.z>.0&&rr>.845){bool on=a10<val&&(split<=0.||w.z>.075||gp>.03);vec3 A2=on?paint*(.94+.06*big):vec3(.03),F2=vec3(on?.045:.10);float r2_=on?.30+.1*g:.5;alb=mix(alb,A2,enam);F0=mix(F0,F2,enam);ro_=mix(ro_,r2_,enam);}
   }else if(id==1){float an=atan(p.x,p.y);float gr=ns(vec3(p.z*240.,an*2.,3.));n=normalize(n+vec3(0,0,(gr-.5)*.10)*step(length(p.xy),.2));F0=vec3(.78,.77,.75);ro_=.17+.08*ns(p*14.);alb=vec3(0);
    if(p.z<-.3){float k=sin(an*30.+p.z*170.)*sin(an*30.-p.z*170.);ro_=.3+.1*k;}}
+  else if(id==3){vec3 q=p-Tc;float pl=floor((q.x+Th.x)/.62);vec3 g=vec3(q.x*9.+pl*13.,q.y*9.,q.z*.55+pl*5.);float w=ns(g+ns(g*.7)*2.2);float fi=ns(vec3(q.x*95.,q.y*95.,q.z*3.));float m=w*.65+fi*.35;
+   alb=mix(vec3(.030,.014,.007),vec3(.120,.058,.027),m);float gap=abs(fract((q.x+Th.x)/.62+.5)-.5)*.62;alb*=smoothstep(.0,.014,gap)*.9+.1;F0=vec3(.04);ro_=.36+.25*fi;n=normalize(n+vec3((fi-.5)*.10,0,0));}
   else{float g=ns(p*90.);n=normalize(n+(vec3(ns(p*70.),.5,ns(p*70.+9.))-.5)*.5);alb=vec3(.016)+.045*smoothstep(.80,.86,ns(p*46.))*vec3(.75,.82,1.);F0=vec3(.035);ro_=.55+.2*g;float fo=floorOn*exp(-dot(p.xz,p.xz)*.16);alb*=fo;F0*=fo;fk=fo;}
   if(dot(n,rd)>0.)n=normalize(n-rd*dot(n,rd)*1.02);
   vec3 v=-rd;float cv=max(dot(n,v),.02);float al=ro_*ro_,a2=al*al;float Fv=max(F0.x,F0.y)+(1.-F0.x)*pow(1.-cv,5.)*(1.-ro_*.7)*fk;
@@ -85,11 +92,11 @@ const sub=(a,b)=>a.map((v,i)=>v-b[i]),crs=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-
 let tx,size='';
 window.shot=async(states,W,H)=>{if(!A)await init();const N=states.length;if(size!==W+'x'+H){size=W+'x'+H;c.width=W;c.height=H;tx=[0,1].map(()=>{const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,W,H,0,gl.RGBA,gl.FLOAT,null);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);return{t,f}})}
  gl.viewport(0,0,W,H);gl.clearColor(0,0,0,0);gl.bindFramebuffer(gl.FRAMEBUFFER,tx[0].f);gl.clear(gl.COLOR_BUFFER_BIT);gl.useProgram(A);const loc={},u=n=>loc[n]??=gl.getUniformLocation(A,n),f=(n,...v)=>gl['uniform'+v.length+'f'](u(n),...v);
- gl.uniform1i(u('prev'),0);gl.uniform1i(u('txt'),1);f('res',W,H);f('fov',16.2*Math.PI/180);f('ap',.03);f('roll',0);f('amb',.007);
- for(let i=0;i<N;i++){const o=states[i];f('eye',...o.eye);f('at',...o.at);f('upv',...(o.up||[0,1,0]));f('foc',Math.hypot(...sub(o.eye,o.at))-.09);
+ gl.uniform1i(u('prev'),0);gl.uniform1i(u('txt'),1);f('res',W,H);f('roll',0);f('amb',.007);
+ for(let i=0;i<N;i++){const o=states[i];f('fov',(o.fov??16.2)*Math.PI/180);f('lensx',o.lensx||0);f('ap',o.ap??.03);f('eye',...o.eye);f('at',...o.at);f('upv',...(o.up||[0,1,0]));f('foc',Math.hypot(...sub(o.eye,o.at))-(o.near??.09));
   const ps=o.plates;gl.uniform1i(u('np'),ps.length);ps.forEach((p,k)=>{f(`P[${k}]`,...p.p,0);f(`V[${k}]`,...(p.v||[0,0,0]));f(`S[${k}]`,p.s||1);const n=nz(p.n||[0,0,1]),X=nz(crs(p.up||[0,1,0],n)),Y=crs(n,X);gl.uniformMatrix3fv(u(`R[${k}]`),false,[...X,...Y,...n])});
-  for(let k=0;k<5;k++){f(`VA[${k}]`,(o.val||[])[k]??-1);f(`PA[${k}]`,...((o.paint||[])[k]||[.9,.9,.9]))}
-  f('split',o.split||0);f('enam',o.enamel||0);f('showbar',o.bar===false?0:1);f('floorOn',o.floor||0);f('barEnd',o.sleeve??.62);f('collar',o.collar||0);
+  for(let k=0;k<7;k++){f(`VA[${k}]`,(o.val||[])[k]??-1);f(`PA[${k}]`,...((o.paint||[])[k]||[.9,.9,.9]))}
+  f('tabOn',o.table?1:0);if(o.table){f('Tc',...o.table.c);f('Th',...o.table.h)}f('split',o.split||0);f('enam',o.enamel||0);f('showbar',o.bar===false?0:1);f('floorOn',o.floor||0);f('barEnd',o.sleeve??.62);f('collar',o.collar||0);
   const L=o.L,n=nz(sub(L.to||[0,0,0],L.p)),X=nz(crs([0,1,0],n)),Y=crs(n,X);f('Lp',...L.p);f('Lu',...X.map(v=>v*L.w));f('Lv',...Y.map(v=>v*L.h));f('Li',L.i);
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tx[i%2].t);gl.bindFramebuffer(gl.FRAMEBUFFER,tx[1-i%2].f);gl.uniform1i(u('fr'),i+1);gl.drawArrays(gl.TRIANGLES,0,3);if(i%4==3){gl.readPixels(0,0,1,1,gl.RGBA,gl.FLOAT,new Float32Array(4));await new Promise(r=>setTimeout(r))}}
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.useProgram(D);gl.bindTexture(gl.TEXTURE_2D,tx[N%2].t);gl.uniform1i(gl.getUniformLocation(D,'prev'),0);gl.uniform1f(gl.getUniformLocation(D,'ex'),1);gl.drawArrays(gl.TRIANGLES,0,3);return c.toDataURL('image/png')};
